@@ -2,6 +2,25 @@
   "version": 1,
   "backups": [
     {
+      "backupId": "2026-11-30T18-53-15-778Z",
+      "reason": "Issued badge CSUNCC-20261130-0001",
+      "actor": "admin",
+      "createdAt": "2026-11-30T18:53:15.781Z",
+      "counts": {
+        "badges": 1111,
+        "deletedBadges": 2,
+        "templates": 3
+      },
+      "hashes": {
+        "appState": "638bde3d244be5c2e8f23498b2629bc452fb3a4c78ca49f3ab8b63d6655c0a78",
+        "badgeLinksCsv": "3f2849fe0d1a729f40b10f40a81a072a2bb351dac0e7c502cd505aedc2bfde97"
+      },
+      "files": {
+        "appState": "data/backups/2026-11-30T18-53-15-778Z/app-state.json",
+        "badgeLinksCsv": "data/backups/2026-11-30T18-53-15-778Z/badge-links.csv"
+      }
+    },
+    {
       "backupId": "2026-11-30T17-53-41-908Z",
       "reason": "Issued badge CSUNCC-20261125-0003",
       "actor": "admin",
