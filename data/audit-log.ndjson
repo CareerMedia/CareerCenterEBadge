@@ -2011,3 +2011,4 @@
 {"timestamp":"2026-12-08T02:20:20.845Z","action":"backup.snapshot","actor":"admin","reason":"Issued badge CSUNCC-20261207-0013","backupId":"2026-12-08T02-20-20-748Z","createdAt":"2026-12-08T02:20:20.751Z"}
 {"timestamp":"2026-12-08T03:03:42.641Z","action":"badge.issue","actor":"admin","badgeId":"CSUNCC-20261207-0014","awardeeName":"Jaden Unger-Siers"}
 {"timestamp":"2026-12-08T03:09:58.248Z","action":"badge.issue","actor":"admin","badgeId":"CSUNCC-20261207-0015","awardeeName":"David Hernandez"}
+{"timestamp":"2026-12-08T03:15:50.642Z","action":"badge.issue","actor":"admin","badgeId":"CSUNCC-20261207-0016","awardeeName":"Erica Perez"}
