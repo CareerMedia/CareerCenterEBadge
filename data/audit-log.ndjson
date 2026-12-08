@@ -2044,3 +2044,4 @@
 {"timestamp":"2026-12-08T22:43:37.940Z","action":"badge.issue","actor":"admin","badgeId":"CSUNCC-20261208-0012","awardeeName":"Aedan"}
 {"timestamp":"2026-12-08T22:50:47.639Z","action":"badge.issue","actor":"admin","badgeId":"CSUNCC-20261208-0013","awardeeName":"Noemi Ornelas"}
 {"timestamp":"2026-12-08T23:13:30.844Z","action":"badge.issue","actor":"admin","badgeId":"CSUNCC-20261208-0014","awardeeName":"Michael Erazo"}
+{"timestamp":"2026-12-08T23:17:11.977Z","action":"backup.snapshot","actor":"admin","reason":"Issued badge CSUNCC-20261208-0014 (+3 earlier changes)","backupId":"2026-12-08T23-17-11-811Z","createdAt":"2026-12-08T23:17:11.815Z"}
