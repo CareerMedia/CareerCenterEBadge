@@ -572,25 +572,6 @@
       }
     },
     {
-      "backupId": "2026-12-07T18-57-55-590Z",
-      "reason": "Issued badge CSUNCC-20261207-0002",
-      "actor": "admin",
-      "createdAt": "2026-12-07T18:57:55.655Z",
-      "counts": {
-        "badges": 1177,
-        "deletedBadges": 2,
-        "templates": 3
-      },
-      "hashes": {
-        "appState": "6901fe95de307903efca2e207599ee768704fbf3e3eccadcf09197369600ecec",
-        "badgeLinksCsv": "be752e31a3165bb243f522ecbec82a6e49960509ff07902401be4348dd99ecdb"
-      },
-      "files": {
-        "appState": "data/backups/2026-12-07T18-57-55-590Z/app-state.json",
-        "badgeLinksCsv": "data/backups/2026-12-07T18-57-55-590Z/badge-links.csv"
-      }
-    },
-    {
       "backupId": "2026-12-06T23-16-22-029Z",
       "reason": "Issued badge CSUNCC-20261206-0004",
       "actor": "admin",
