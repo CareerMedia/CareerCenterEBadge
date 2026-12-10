@@ -2100,3 +2100,4 @@
 {"timestamp":"2026-12-10T06:39:20.585Z","action":"badge.issue","actor":"admin","badgeId":"CSUNCC-20261209-0023","awardeeName":"Emely Rosas Hernandez"}
 {"timestamp":"2026-12-10T07:06:43.591Z","action":"badge.issue","actor":"admin","badgeId":"CSUNCC-20261209-0024","awardeeName":"Taylor Manalo"}
 {"timestamp":"2026-12-10T07:07:20.887Z","action":"badge.issue","actor":"admin","badgeId":"CSUNCC-20261209-0025","awardeeName":"Taylor Manalo"}
+{"timestamp":"2026-12-10T07:10:24.886Z","action":"backup.snapshot","actor":"admin","reason":"Issued badge CSUNCC-20261209-0025 (+8 earlier changes)","backupId":"2026-12-10T07-10-24-815Z","createdAt":"2026-12-10T07:10:24.819Z"}
