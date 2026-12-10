@@ -2112,3 +2112,4 @@
 {"timestamp":"2026-12-10T18:58:52.202Z","action":"badge.issue","actor":"admin","badgeId":"CSUNCC-20261210-0005","awardeeName":"sanya johnson"}
 {"timestamp":"2026-12-10T19:31:15.794Z","action":"badge.issue","actor":"admin","badgeId":"CSUNCC-20261210-0006","awardeeName":"Lilian Greenberg"}
 {"timestamp":"2026-12-10T19:31:38.389Z","action":"badge.issue","actor":"admin","badgeId":"CSUNCC-20261210-0007","awardeeName":"Lilian Greenberg"}
+{"timestamp":"2026-12-10T19:38:24.315Z","action":"backup.snapshot","actor":"admin","reason":"Issued badge CSUNCC-20261210-0007 (+2 earlier changes)","backupId":"2026-12-10T19-38-24-306Z","createdAt":"2026-12-10T19:38:24.309Z"}
