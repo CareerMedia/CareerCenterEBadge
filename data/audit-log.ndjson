@@ -2083,3 +2083,4 @@
 {"timestamp":"2026-12-09T22:48:11.900Z","action":"backup.snapshot","actor":"admin","reason":"Issued badge CSUNCC-20261209-0010","backupId":"2026-12-09T22-48-11-731Z","createdAt":"2026-12-09T22:48:11.817Z"}
 {"timestamp":"2026-12-10T02:16:06.054Z","action":"badge.issue","actor":"admin","badgeId":"CSUNCC-20261209-0011","awardeeName":"Jada Menzies"}
 {"timestamp":"2026-12-10T02:16:08.459Z","action":"backup.snapshot","actor":"admin","reason":"Issued badge CSUNCC-20261209-0011","backupId":"2026-12-10T02-16-08-364Z","createdAt":"2026-12-10T02:16:08.367Z"}
+{"timestamp":"2026-12-10T02:55:17.556Z","action":"badge.issue","actor":"admin","badgeId":"CSUNCC-20261209-0012","awardeeName":"Allie Noblado"}
