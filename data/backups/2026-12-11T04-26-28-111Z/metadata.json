@@ -1,0 +1,19 @@
+{
+  "backupId": "2026-12-11T04-26-28-111Z",
+  "reason": "Issued badge CSUNCC-20261210-0010",
+  "actor": "admin",
+  "createdAt": "2026-12-11T04:26:28.114Z",
+  "counts": {
+    "badges": 1261,
+    "deletedBadges": 2,
+    "templates": 3
+  },
+  "hashes": {
+    "appState": "5e84b5f7be9c14e45e123f01266cf6efc64c773f0a7db10ef1d94a48d476038d",
+    "badgeLinksCsv": "aa14cb44293c7faae919a71065a1b52a51855a394b9bde0ec3fd6e06780474ff"
+  },
+  "files": {
+    "appState": "data/backups/2026-12-11T04-26-28-111Z/app-state.json",
+    "badgeLinksCsv": "data/backups/2026-12-11T04-26-28-111Z/badge-links.csv"
+  }
+}
