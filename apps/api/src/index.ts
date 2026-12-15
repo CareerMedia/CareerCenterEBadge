@@ -3,6 +3,7 @@ import path from 'node:path';
 import closeWithGrace from 'close-with-grace';
 import { parseAppConfig } from '../../../shared/src/index.js';
 import { loadDotEnv } from './config/load-dotenv.js';
+import { closeSharedPgPool } from './infra/supabase/pool.js';
 import { buildApp } from './app.js';
 
 function fsExists(candidate: string): boolean {
@@ -27,7 +28,7 @@ async function main(): Promise<void> {
     {
       appEnv: config.APP_ENV,
       port: config.PORT,
-      phase: 1,
+      phase: 2,
       supabaseConfigured: config.supabaseConfigured,
       emailDeliveryAllowed: config.emailDeliveryAllowed
     },
@@ -41,6 +42,7 @@ async function main(): Promise<void> {
       app.log.info({ signal }, 'Graceful shutdown started');
     }
     await app.close();
+    await closeSharedPgPool().catch(() => undefined);
   });
 }
 

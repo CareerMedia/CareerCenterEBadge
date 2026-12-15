@@ -30,19 +30,20 @@ describe('V2 API foundation', () => {
     const body = response.json();
     expect(body.ok).toBe(true);
     expect(body.live).toBe(true);
-    expect(body.phase).toBe(1);
-    expect(body.scope).toBe('phase1-foundation');
+    expect(body.phase).toBe(2);
+    expect(body.scope).toBe('phase2-database');
     expect(body.ready).toBeUndefined();
   });
 
-  it('serves /readyz with foundation scope and unimplemented deps deferred', async () => {
+  it('serves /readyz with database foundation scope and unimplemented deps deferred', async () => {
     const response = await app.inject({ method: 'GET', url: '/readyz' });
     expect(response.statusCode).toBe(200);
     const body = response.json();
     expect(body.ready).toBe(true);
     expect(body.platformReady).toBe(false);
-    expect(body.scope).toBe('phase1-foundation');
-    expect(body.checks.supabase.status).toBe('not_required');
+    expect(body.scope).toBe('phase2-database');
+    expect(body.checks.database.status).toBe('not_required');
+    expect(body.checks.storage.status).toBe('not_required');
     expect(body.checks.credentialApis.status).toBe('not_required');
     expect(body.public.supabaseProjectRef).toBeUndefined();
   });
@@ -126,16 +127,30 @@ describe('development route restrictions', () => {
 });
 
 describe('evaluateReadiness', () => {
-  it('marks foundation ready without claiming platform readiness', () => {
+  it('marks foundation ready without claiming platform readiness when Supabase is unset', async () => {
     const config = parseAppConfig({
       APP_ENV: 'test',
       APP_BASE_URL: 'http://127.0.0.1:8787',
       NODE_ENV: 'test',
       EMAIL_DELIVERY_ENABLED: 'false'
     });
-    const result = evaluateReadiness(config);
+    const result = await evaluateReadiness(config);
     expect(result.ready).toBe(true);
     expect(result.platformReady).toBe(false);
-    expect(result.scope).toBe('phase1-foundation');
+    expect(result.scope).toBe('phase2-database');
+    expect(result.checks.database?.status).toBe('not_required');
+  });
+
+  it('fails readiness when Supabase URL is configured without database connectivity secrets', async () => {
+    const config = parseAppConfig({
+      APP_ENV: 'local',
+      APP_BASE_URL: 'http://127.0.0.1:8787',
+      NODE_ENV: 'development',
+      EMAIL_DELIVERY_ENABLED: 'false',
+      SUPABASE_URL: 'https://jyvklvmenumhirelgszb.supabase.co'
+    });
+    const result = await evaluateReadiness(config);
+    expect(result.ready).toBe(false);
+    expect(result.checks.database?.status).toBe('fail');
   });
 });

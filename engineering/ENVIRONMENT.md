@@ -42,9 +42,18 @@ Rules:
 ### Supported database URL shapes
 
 - Direct: `postgresql://postgres:…@db.<ref>.supabase.co:5432/postgres`
-- Pooler: `postgresql://postgres.<ref>:…@aws-0-<region>.pooler.supabase.com:6543/postgres`
+- Pooler: `postgresql://postgres.<ref>:…@aws-*-<region>.pooler.supabase.com:5432/postgres` (session) or `:6543` (transaction)
 
 Unverifiable hosts (for example `localhost`) are rejected when Supabase is configured.
+
+### Database TLS
+
+Supabase pooler/direct certificates chain to **Supabase Root 2021 CA** (not in Node’s default trust store). The app verifies TLS by default using the pinned CA (`certs/supabase-prod-ca-2021.crt` / embedded PEM). See `engineering/DATABASE.md` and `certs/README.md`.
+
+- Default: `rejectUnauthorized: true` + pinned CA fingerprint check.
+- `DATABASE_SSL_REJECT_UNAUTHORIZED=false` is **forbidden** for `APP_ENV=staging|production`.
+- Local/test may set that flag only as an explicitly **uncertified** escape hatch; hosted integration tests delete it and require verified mode.
+- Do not set `NODE_TLS_REJECT_UNAUTHORIZED=0`.
 
 ### Intentionally changing project identities
 
@@ -56,15 +65,20 @@ Unverifiable hosts (for example `localhost`) are rejected when Supabase is confi
 6. Rotate any connection strings / keys that still point at retired projects.
 7. Do **not** attempt to remapped identities solely via Render env vars — the application will reject mismatched confirmation values.
 
-### Phase 2 owner action (credentials only)
+### Phase 2 credentials (staging authorized)
 
-Identity mapping is already established in version control. Phase 2 still requires setting **credentials** (not identity) on Render:
+Identity mapping is already established in version control. For local/staging Phase 2 operations set:
 
 - `SUPABASE_URL` matching the authoritative URL for that service’s `APP_ENV`
 - `SUPABASE_PUBLISHABLE_KEY` / `SUPABASE_SECRET_KEY`
-- `DATABASE_URL` (direct or pooler) for the same project
+- `DATABASE_URL` (prefer Session Pooler) for the same project
+- Optional `DATABASE_URL_MIGRATE` (direct DB URL) for guarded DDL
 
 Optional: set confirmation `SUPABASE_PROJECT_REF_*` equal to the authoritative values for defense-in-depth.
+
+Do not put `YOUR_*` placeholders into active env vars — comment them out until real staging secrets are available.
+
+See `engineering/DATABASE.md` for adapters, migrations, and RLS.
 
 ### Limitation
 

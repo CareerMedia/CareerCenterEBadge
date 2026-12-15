@@ -1,13 +1,13 @@
 import { expect, test } from '@playwright/test';
 
-test.describe('Phase 1 foundation', () => {
+test.describe('Phase 2 foundation', () => {
   test('healthz is live without platform ready claims', async ({ request }) => {
     const response = await request.get('/healthz');
     expect(response.ok()).toBeTruthy();
     const body = await response.json();
     expect(body.ok).toBe(true);
     expect(body.live).toBe(true);
-    expect(body.scope).toBe('phase1-foundation');
+    expect(body.scope).toBe('phase2-database');
     expect(body.ready).toBeUndefined();
   });
 

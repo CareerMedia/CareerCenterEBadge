@@ -58,6 +58,14 @@ const envSchema = z.object({
     .optional()
     .transform((v) => (v && v.trim() ? v.trim() : undefined)),
   /**
+   * Optional direct (non-pooler) URL used only by guarded migration tooling.
+   * Must target the same authoritative project identity as DATABASE_URL / APP_ENV.
+   */
+  DATABASE_URL_MIGRATE: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim() ? v.trim() : undefined)),
+  /**
    * Optional confirmation of the version-controlled identity map.
    * When set, values MUST match AUTHORITATIVE_SUPABASE_PROJECTS.
    * Runtime env cannot silently remapped staging/production identities.
@@ -83,8 +91,8 @@ export type AppConfig = z.infer<typeof envSchema> & {
   enableDevRoutes: boolean;
   isProduction: boolean;
   isStaging: boolean;
-  /** Phase 1.1: foundation process readiness only (not credential platform). */
-  foundationScope: 'phase1-foundation';
+  /** Phase 2: database/storage foundation (not full credential platform). */
+  foundationScope: 'phase2-database';
 };
 
 export type EnvSource = Record<string, string | undefined>;
@@ -102,6 +110,7 @@ export function parseAppConfig(source: EnvSource = process.env): AppConfig {
     SUPABASE_PUBLISHABLE_KEY: source.SUPABASE_PUBLISHABLE_KEY,
     SUPABASE_SECRET_KEY: source.SUPABASE_SECRET_KEY,
     DATABASE_URL: source.DATABASE_URL,
+    DATABASE_URL_MIGRATE: source.DATABASE_URL_MIGRATE,
     SUPABASE_PROJECT_REF_STAGING: source.SUPABASE_PROJECT_REF_STAGING,
     SUPABASE_PROJECT_REF_PRODUCTION: source.SUPABASE_PROJECT_REF_PRODUCTION,
     EMAIL_DELIVERY_ENABLED: source.EMAIL_DELIVERY_ENABLED,
@@ -167,7 +176,8 @@ export function parseAppConfig(source: EnvSource = process.env): AppConfig {
     Boolean(data.SUPABASE_URL) ||
     Boolean(data.SUPABASE_PUBLISHABLE_KEY) ||
     Boolean(data.SUPABASE_SECRET_KEY) ||
-    Boolean(data.DATABASE_URL);
+    Boolean(data.DATABASE_URL) ||
+    Boolean(data.DATABASE_URL_MIGRATE);
 
   let urlRef: string | null = null;
   let dbMeta: ReturnType<typeof extractSupabaseProjectRefFromDatabaseUrl> | null = null;
@@ -255,6 +265,35 @@ export function parseAppConfig(source: EnvSource = process.env): AppConfig {
         }
       }
     }
+
+    if (data.DATABASE_URL_MIGRATE) {
+      const migrateMeta = extractSupabaseProjectRefFromDatabaseUrl(data.DATABASE_URL_MIGRATE);
+      if (!migrateMeta.verifiable || !migrateMeta.ref) {
+        push(
+          ['DATABASE_URL_MIGRATE'],
+          'DATABASE_URL_MIGRATE project identity is unverifiable. Use a Supabase direct or pooler connection string.'
+        );
+      } else {
+        if (urlRef && migrateMeta.ref !== urlRef) {
+          push(
+            ['DATABASE_URL_MIGRATE'],
+            'DATABASE_URL_MIGRATE project identity does not match SUPABASE_URL project identity.'
+          );
+        }
+        if (migrateMeta.ref !== expectedRef) {
+          push(
+            ['DATABASE_URL_MIGRATE'],
+            `DATABASE_URL_MIGRATE project identity does not match the authoritative identity for APP_ENV=${data.APP_ENV}.`
+          );
+        }
+        if (migrateMeta.ref === identity.production && data.APP_ENV !== 'production') {
+          push(
+            ['DATABASE_URL_MIGRATE'],
+            `DATABASE_URL_MIGRATE resolves to the production project identity while APP_ENV=${data.APP_ENV}.`
+          );
+        }
+      }
+    }
   }
 
   let enableDevRoutes: boolean;
@@ -284,6 +323,21 @@ export function parseAppConfig(source: EnvSource = process.env): AppConfig {
     }
   }
 
+  // Database TLS: staging/production must never disable certificate verification.
+  // Local/test may set DATABASE_SSL_REJECT_UNAUTHORIZED=false only as an
+  // uncertified escape hatch; hosted integration tests keep verification on.
+  const sslReject = String(source.DATABASE_SSL_REJECT_UNAUTHORIZED ?? '')
+    .trim()
+    .toLowerCase();
+  const sslVerificationDisabled =
+    sslReject === 'false' || sslReject === '0' || sslReject === 'no' || sslReject === 'off';
+  if (sslVerificationDisabled && (data.APP_ENV === 'staging' || data.APP_ENV === 'production')) {
+    push(
+      ['DATABASE_SSL_REJECT_UNAUTHORIZED'],
+      `DATABASE_SSL_REJECT_UNAUTHORIZED=false is forbidden for APP_ENV=${data.APP_ENV}. Use the pinned Supabase Root 2021 CA with certificate verification enabled.`
+    );
+  }
+
   if (issues.length > 0) {
     const details = issues.map((issue) => `${issue.path.join('.')}: ${issue.message}`).join('; ');
     throw new Error(`Invalid environment configuration: ${details}`);
@@ -308,7 +362,7 @@ export function parseAppConfig(source: EnvSource = process.env): AppConfig {
     enableDevRoutes,
     isProduction: data.APP_ENV === 'production',
     isStaging: data.APP_ENV === 'staging',
-    foundationScope: 'phase1-foundation'
+    foundationScope: 'phase2-database'
   };
 }
 
@@ -354,7 +408,7 @@ export function publicConfigView(config: AppConfig) {
     emailDeliveryEnabled: false,
     emailDeliveryAllowed: config.emailDeliveryAllowed,
     enableDevRoutes: config.enableDevRoutes,
-    phase: 1 as const,
+    phase: 2 as const,
     scope: config.foundationScope,
     platformReady: false as const
   };

@@ -62,7 +62,7 @@ describe('parseAppConfig foundation', () => {
     expect(config.APP_ENV).toBe('local');
     expect(config.supabaseConfigured).toBe(false);
     expect(config.enableDevRoutes).toBe(true);
-    expect(config.foundationScope).toBe('phase1-foundation');
+    expect(config.foundationScope).toBe('phase2-database');
     expect(config.supabaseIdentity.staging).toBe(STAGING_REF);
     expect(config.supabaseIdentity.production).toBe(PRODUCTION_REF);
     expect(config.expectedSupabaseProjectRef).toBeNull();
@@ -122,6 +122,36 @@ describe('parseAppConfig foundation', () => {
       NODE_ENV: 'production'
     });
     expect(config.APP_ENV).toBe('staging');
+  });
+
+  it('rejects DATABASE_SSL_REJECT_UNAUTHORIZED=false for staging and production', () => {
+    expect(() =>
+      parseAppConfig({
+        ...base,
+        APP_ENV: 'staging',
+        APP_BASE_URL: 'https://staging.example.com',
+        NODE_ENV: 'production',
+        DATABASE_SSL_REJECT_UNAUTHORIZED: 'false'
+      })
+    ).toThrow(/DATABASE_SSL_REJECT_UNAUTHORIZED/);
+
+    expect(() =>
+      parseAppConfig({
+        ...base,
+        APP_ENV: 'production',
+        APP_BASE_URL: 'https://example.com',
+        NODE_ENV: 'production',
+        DATABASE_SSL_REJECT_UNAUTHORIZED: 'false'
+      })
+    ).toThrow(/DATABASE_SSL_REJECT_UNAUTHORIZED/);
+  });
+
+  it('allows local config to parse with uncertified TLS opt-out flag present', () => {
+    const config = parseAppConfig({
+      ...base,
+      DATABASE_SSL_REJECT_UNAUTHORIZED: 'false'
+    });
+    expect(config.APP_ENV).toBe('local');
   });
 });
 

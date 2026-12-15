@@ -16,8 +16,8 @@ describe('App foundation', () => {
               ok: true,
               appEnv: 'test',
               enableDevRoutes: true,
-              phase: 1,
-              scope: 'phase1-foundation',
+              phase: 2,
+              scope: 'phase2-database',
               platformReady: false
             }),
             { status: 200, headers: { 'content-type': 'application/json' } }
@@ -34,12 +34,12 @@ describe('App foundation', () => {
     window.history.pushState({}, '', '/');
   });
 
-  it('renders the Phase 1 development surface', async () => {
+  it('renders the Phase 2 development surface', async () => {
     render(<App />);
     expect(
       await screen.findByRole('heading', { name: /V2 application foundation/i })
     ).toBeInTheDocument();
-    expect(screen.getByText(/Phase 1 development surface/i)).toBeInTheDocument();
+    expect(screen.getByText(/Phase 2 database foundation/i)).toBeInTheDocument();
     expect(screen.queryByText(/issued credentials/i)).not.toBeInTheDocument();
   });
 
@@ -58,8 +58,8 @@ describe('App foundation', () => {
             ok: true,
             appEnv: 'staging',
             enableDevRoutes: false,
-            phase: 1,
-            scope: 'phase1-foundation',
+            phase: 2,
+            scope: 'phase2-database',
             platformReady: false
           }),
           { status: 200, headers: { 'content-type': 'application/json' } }

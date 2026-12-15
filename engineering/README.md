@@ -13,5 +13,6 @@ This folder documents the V2 modular monolith. The legacy V1 application remains
 | [PHASE_BOUNDARIES.md](./PHASE_BOUNDARIES.md)           | What Phase 1 includes vs later phases                       |
 | [SECRETS.md](./SECRETS.md)                             | Secret handling rules                                       |
 | [DEPENDENCY_AUDIT.md](./DEPENDENCY_AUDIT.md)           | Phase 1.2 dependency security clearance                     |
+| [DATABASE.md](./DATABASE.md)                           | Phase 2 Supabase schema, RLS, storage, migrations           |
 
 **Phase 1 / 1.1 status:** foundation hardened and certified under Node 22. No Supabase connection, staff auth, issuance, or migration.

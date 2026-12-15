@@ -6,7 +6,7 @@ export function NotFoundPage() {
       <p className="text-sm font-medium uppercase tracking-wide text-muted">404</p>
       <h1 className="text-3xl font-semibold">Page not found</h1>
       <p className="text-muted">
-        This route is not part of the Phase 1 foundation surface. Public credential and portal
+        This route is not part of the Phase 2 foundation surface. Public credential and portal
         routes will be introduced in later phases.
       </p>
       <Link

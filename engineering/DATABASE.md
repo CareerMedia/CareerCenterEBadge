@@ -1,0 +1,232 @@
+# Database & storage foundation (Phase 2) — architecture and certification record
+
+## Authoritative projects
+
+| Environment | Project ref            | API URL                                    |
+| ----------- | ---------------------- | ------------------------------------------ |
+| Staging     | `jyvklvmenumhirelgszb` | `https://jyvklvmenumhirelgszb.supabase.co` |
+| Production  | `zgyvplvtiqzaqvqckecu` | `https://zgyvplvtiqzaqvqckecu.supabase.co` |
+
+Source of truth: `shared/src/supabase-projects.ts`. Runtime env cannot remapped these identities.
+
+Phase 2 authorizes **staging only** for hosted apply and integration tests. Production schema apply is out of scope.
+
+## Connection architecture
+
+| Client                         | Purpose                                       | Secrets               |
+| ------------------------------ | --------------------------------------------- | --------------------- |
+| Service Supabase JS client     | Privileged server operations / storage        | `SUPABASE_SECRET_KEY` |
+| Publishable Supabase JS client | Anon/authenticated PostgREST simulation       | publishable only      |
+| `pg` Pool (max 3)              | Transactional SQL, readiness, migrations      | `DATABASE_URL`        |
+| `DATABASE_URL_MIGRATE` (opt.)  | Direct DB URL for DDL if pooler is unsuitable | migrate-only          |
+
+- Server-only modules: `apps/api/src/infra/supabase/`.
+- No privileged client is imported by `apps/web`.
+- Prefer Supabase **Session Pooler** (`postgres.<ref>@*.pooler.supabase.com`) for Render IPv4.
+- Typed row shapes: `apps/api/src/infra/supabase/types.ts` (hand-maintained; no codegen in Phase 2).
+
+### Database TLS (verified)
+
+Hosted Postgres/pooler certificates chain to **Supabase Root 2021 CA**, which is not in Node’s default trust store. Without that CA, Node reports `self-signed certificate in certificate chain`. Live chain evidence against staging pooler `aws-2-us-east-1.pooler.supabase.com`:
+
+1. Leaf `CN=*.pooler.supabase.com` (O=Supabase Inc)
+2. Intermediate `CN=Supabase Intermediate 2021 CA`
+3. Root `CN=Supabase Root 2021 CA` (self-signed), SHA-256  
+   `80:70:25:AD:50:D4:ED:21:9D:2C:9C:7D:29:9C:00:4F:82:4E:B0:0C:F7:F6:5A:FE:F6:07:D0:7B:72:E6:CA:FA`
+
+This matches the official download  
+`https://supabase-downloads.s3-ap-southeast-1.amazonaws.com/prod/ssl/prod-ca-2021.crt`  
+(also mirrored at `certs/supabase-prod-ca-2021.crt` and embedded in `supabase-root-ca.ts`).
+
+**Policy:**
+
+| Mode                              | When                                      | Behavior                                                                        |
+| --------------------------------- | ----------------------------------------- | ------------------------------------------------------------------------------- |
+| `verified` (default)              | All environments                          | `rejectUnauthorized: true` + pinned Supabase CA                                 |
+| `insecure_uncertified_local_only` | `APP_ENV=local\|test` only, explicit flag | `rejectUnauthorized: false` — **uncertified**, not used by hosted tests         |
+| Forbidden                         | `APP_ENV=staging\|production`             | `DATABASE_SSL_REJECT_UNAUTHORIZED=false` rejected at config parse and pool init |
+
+Do **not** set `NODE_TLS_REJECT_UNAUTHORIZED=0`. Optional ops aid: `NODE_EXTRA_CA_CERTS=certs/supabase-prod-ca-2021.crt` (process-start only). Optional CA path override: `DATABASE_SSL_CA_FILE` (must match pinned fingerprint).
+
+## Migrations
+
+Version-controlled SQL: `supabase/migrations/`.
+
+| Filename                                | Purpose                                                                               |
+| --------------------------------------- | ------------------------------------------------------------------------------------- |
+| `20261215120000_phase2_extensions.sql`  | `pgcrypto`; `app_schema_meta` singleton (`phase=2`, `schema_version=phase2-20261215`) |
+| `20261215120100_phase2_core_schema.sql` | Application tables, constraints, indexes, immutability triggers                       |
+| `20261215120200_phase2_rls_grants.sql`  | `is_staff()`, FORCE RLS, grants, table policies                                       |
+| `20261215120300_phase2_storage.sql`     | `public-assets` / `private-assets` buckets + storage.object policies                  |
+
+Guarded commands:
+
+```bash
+npm run db:migrate:staging:dry-run
+npm run db:migrate:staging
+```
+
+Applied versions are recorded in `public.app_migration_history` (created by the migrator if needed). Guarantees: rejects production identity and `APP_ENV=production`; does not auto-run on ordinary startup; does not reset/truncate hosted databases.
+
+## Application tables (12) and purposes
+
+| Table                     | Purpose                                                   |
+| ------------------------- | --------------------------------------------------------- |
+| `app_schema_meta`         | Singleton readiness marker (`phase`, `schema_version`)    |
+| `app_migration_history`   | Applied migration versions/filenames                      |
+| `staff_profiles`          | Active staff linked to `auth.users` (`id = auth.uid()`)   |
+| `recipients`              | Award recipients; email is **not** a unique identity key  |
+| `assets`                  | Metadata for objects in storage buckets                   |
+| `certificate_layouts`     | Certificate visual layout JSON (coords/fonts/colors)      |
+| `badge_templates`         | Template catalog (`draft` / `published` / `archived`)     |
+| `badge_template_versions` | Immutable published snapshots referenced by credentials   |
+| `credentials`             | Issued credentials (V1 id/slug/issuance semantics)        |
+| `credential_artifacts`    | Portable JSON artifacts per credential                    |
+| `app_settings`            | Non-secret JSON settings (secret keys forbidden by check) |
+| `audit_logs`              | Append-oriented operational audit events                  |
+
+### Entity relationships (summary)
+
+```
+auth.users 1—0..1 staff_profiles
+recipients 1—* credentials
+badge_templates 1—* badge_template_versions
+badge_templates 0..1—0..1 badge_template_versions (current_published_version_id)
+certificate_layouts 1—* badge_template_versions
+assets 1—* certificate_layouts (optional background)
+badge_template_versions 1—* credentials
+credentials 1—* credential_artifacts
+staff_profiles 1—* audit_logs (optional actor)
+```
+
+### Notable constraints and indexes
+
+- Credential id: `^[A-Z][A-Z0-9]*-[0-9]{8}-[0-9]{4}$`; unique slug; soft-delete → `identifier_reserved` (IDs never reused).
+- `credentials.never_expires` default `true`; `issuance_source` in (`admin`,`public`,`bulk`,`migration`) or null.
+- Recipients: index on `email_normalized` only — **no unique email constraint**.
+- Unique `(bucket, object_path)` on assets; unique `(template_id, version_number)`; unique `(credential_id, artifact_kind)`.
+- `app_settings` rejects secret-like keys via check constraint.
+
+## Historical immutability
+
+| Control                           | Behavior                                                                         |
+| --------------------------------- | -------------------------------------------------------------------------------- |
+| `badge_template_versions` trigger | Published rows cannot be updated or deleted; referenced drafts cannot be deleted |
+| `certificate_layouts` trigger     | Layouts referenced by **published** template versions cannot be mutated/deleted  |
+| `credentials` trigger             | `id`, `slug`, `issue_date`, snapshots, `template_version_id` immutable           |
+
+Credentials store both `template_version_id` and issue-time `template_snapshot` / `recipient_snapshot` so historical awards remain reconstructable if catalog rows later change (within immutability rules).
+
+## RLS policies and privilege boundaries
+
+- RLS + `FORCE ROW LEVEL SECURITY` on all 12 application tables.
+- `public.is_staff()` (security definer): active `staff_profiles` row for `auth.uid()`.
+- `authenticated` alone is insufficient; `anon` has no private table grants.
+
+| Policy                                | Table                                                                                                                              | Command | Predicate     |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- | ------- | ------------- |
+| `app_schema_meta_staff_select`        | app_schema_meta                                                                                                                    | SELECT  | `is_staff()`  |
+| `app_migration_history_staff_select`  | app_migration_history                                                                                                              | SELECT  | `is_staff()`  |
+| `staff_profiles_self_or_staff_select` | staff_profiles                                                                                                                     | SELECT  | self or staff |
+| `staff_profiles_staff_update`         | staff_profiles                                                                                                                     | UPDATE  | `is_staff()`  |
+| `*_staff_all`                         | recipients, assets, certificate_layouts, badge_templates, badge_template_versions, credentials, credential_artifacts, app_settings | ALL     | `is_staff()`  |
+| `audit_logs_staff_select`             | audit_logs                                                                                                                         | SELECT  | `is_staff()`  |
+| `audit_logs_staff_insert`             | audit_logs                                                                                                                         | INSERT  | `is_staff()`  |
+
+Service role / server `pg` bypasses RLS for privileged server paths (never exposed to the browser).
+
+## Storage buckets and policies
+
+| Bucket           | Public | Size limit | MIME                  |
+| ---------------- | ------ | ---------- | --------------------- |
+| `public-assets`  | yes    | 5 MiB      | png/jpeg/webp/svg     |
+| `private-assets` | no     | 10 MiB     | images + json/csv/txt |
+
+Policies on `storage.objects`:
+
+- `public_assets_anon_read` — anon + authenticated read of public bucket
+- `public_assets_staff_*` — staff write/update/delete
+- `private_assets_staff_*` — staff read/write/update/delete only
+
+Server upload helpers enforce path safety and MIME/size before service-role upload.
+
+## Credential artifact preservation
+
+`credential_artifacts` stores `details_json`, `open_badge_json`, and `credential_json`. Public artifact content must omit recipient email (V1 `toPublicBadge` behavior). Formal Open Badges / VC compliance is **not** claimed in Phase 2.
+
+## V1 → V2 field mapping
+
+| V1 source                                                          | V2 destination                                                                                |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| `badges.json` id / slug / issueDateISO / verificationHash / status | `credentials`                                                                                 |
+| `awardeeName` / `awardeeEmail`                                     | `recipients` + immutable `credentials.recipient_snapshot`                                     |
+| `certificateTemplateApplied` / template issuer+criteria fields     | `credentials.template_snapshot` + published `badge_template_versions` / `certificate_layouts` |
+| `badge-catalog.json`                                               | `badge_templates` (+ draft/published versions)                                                |
+| `certificate-template.json`                                        | `certificate_layouts.config`                                                                  |
+| `details.json` / `open-badge.json` / `credential.json`             | `credential_artifacts`                                                                        |
+| `deleted-badges.json` IDs                                          | `credentials` soft-delete → `identifier_reserved`                                             |
+| `source` (`admin` / public generator / bulk)                       | `credentials.issuance_source`                                                                 |
+| `neverExpires`                                                     | `credentials.never_expires` (default true)                                                    |
+| Award email / Brevo secrets                                        | **not** in `app_settings` — host env only                                                     |
+
+## Readiness behavior
+
+`/healthz` remains liveness-only. `/readyz` reports foundation readiness:
+
+- Database: `pg` connectivity + `app_schema_meta` phase/version match (`phase2-20261215`)
+- Storage: service-role bucket probe for both buckets
+- `platformReady` stays **false** in Phase 2 (credential platform not claimed)
+
+Responses must not echo connection strings or secret keys.
+
+## Hosted test coverage and identity classes
+
+| Suite          | Command                            | Opens network?                   |
+| -------------- | ---------------------------------- | -------------------------------- |
+| Offline Vitest | `npm test`                         | No (synthetic configs only)      |
+| Hosted staging | `npm run test:staging-integration` | Yes — staging only, verified TLS |
+
+### Security assertions by identity class
+
+| Assertion                                               | Identity used                      | Privileged DB?    |
+| ------------------------------------------------------- | ---------------------------------- | ----------------- |
+| Anonymous cannot read `recipients`                      | Publishable (anon) Supabase client | No                |
+| Anonymous cannot write `private-assets`                 | Publishable (anon) storage client  | No                |
+| Service-role can upload/delete synthetic private object | Service role                       | Yes (server-only) |
+| Migration idempotency / schema readiness                | Server `pg` pool                   | Yes (server-only) |
+| Verified TLS handshake + `select 1`                     | Server `pg` with pinned CA         | Yes (server-only) |
+
+**Not yet tested with a real unauthorized authenticated (non-staff) JWT:** Phase 2 has no staff Auth user provisioning flow. Table policies require `is_staff()`; coverage for “authenticated but not staff” remains a Phase 3+ gap. Anonymous (anon key) denial is certified.
+
+Synthetic objects use prefix `phase2-cert/`; tests clean up after themselves.
+
+## Free-tier resource considerations
+
+- `pg` pool max **3**; readiness uses ephemeral max **1**.
+- Prefer session pooler on free tier (IPv4).
+- Avoid long-lived migrate connections; migrator uses ephemeral pool max 1.
+- Storage MIME/size limits reduce abuse surface on free projects.
+
+## Access patterns (intended)
+
+| Pattern                     | Mechanism                                       |
+| --------------------------- | ----------------------------------------------- |
+| Staff-authenticated ops     | User JWT + RLS `is_staff()`                     |
+| Public verification (later) | Explicit approved columns only; never email     |
+| Privileged server ops       | Service role / `pg` as server-only              |
+| Background jobs (later)     | Service role, still server-only                 |
+| Migration utilities         | Guarded migrate script + staging identity check |
+
+## Local tooling
+
+- Docker required for local Supabase CLI stacks; when unavailable, use gated hosted staging tests.
+- Default `npm test` never opens hosted staging using ambient `.env`.
+
+## Remaining limitations
+
+- No credential issuance/admin UI (Phase 3+).
+- No production migration apply authorization.
+- No authenticated non-staff JWT integration test yet.
+- Open Badges / VC compliance not claimed.
+- PDF generation deferred; layouts stored as config only.
+- Free-tier connection and storage quotas remain operational constraints.

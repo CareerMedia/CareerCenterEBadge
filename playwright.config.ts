@@ -20,7 +20,7 @@ export default defineConfig({
     }
   ],
   webServer: {
-    command: `npm run build && APP_ENV=test APP_BASE_URL=${BASE} NODE_ENV=test PORT=${PORT} EMAIL_DELIVERY_ENABLED=false LOG_LEVEL=error npm run start:v2`,
+    command: `npm run build && env -u SUPABASE_URL -u SUPABASE_PUBLISHABLE_KEY -u SUPABASE_SECRET_KEY -u DATABASE_URL -u DATABASE_URL_MIGRATE APP_ENV=test APP_BASE_URL=${BASE} NODE_ENV=test PORT=${PORT} EMAIL_DELIVERY_ENABLED=false LOG_LEVEL=error npm run start:v2`,
     url: `${BASE}/healthz`,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000

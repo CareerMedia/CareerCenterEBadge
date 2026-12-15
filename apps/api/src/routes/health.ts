@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { publicConfigView, type AppConfig } from '../../../../shared/src/index.js';
+import { checkDatabaseReadiness, checkStorageReadiness } from '../infra/supabase/readiness.js';
 
 export type ReadinessCheckResult = {
   status: 'pass' | 'fail' | 'not_required' | 'deferred';
@@ -9,34 +10,35 @@ export type ReadinessCheckResult = {
 export type ReadinessChecks = Record<string, ReadinessCheckResult>;
 
 /**
- * Phase 1.1 readiness: only foundation-required checks affect `ready`.
- * Future phases register dependency checks here (e.g. Supabase connectivity).
+ * Phase 2 readiness: when Supabase is configured, database + storage must pass.
+ * Platform credential APIs remain unimplemented (platformReady stays false).
  */
-export function evaluateReadiness(config: AppConfig): {
+export async function evaluateReadiness(config: AppConfig): Promise<{
   ready: boolean;
   checks: ReadinessChecks;
-  scope: 'phase1-foundation';
+  scope: 'phase2-database';
   platformReady: false;
-} {
+}> {
+  const database = await checkDatabaseReadiness(config);
+  const storage = await checkStorageReadiness(config);
+
   const checks: ReadinessChecks = {
     config: {
       status: 'pass',
       detail: 'Environment configuration validated.'
     },
-    supabase: config.supabaseConfigured
-      ? {
-          status: 'deferred',
-          detail:
-            'Supabase credentials are present and identity-validated, but connectivity is not required until Phase 2.'
-        }
-      : {
-          status: 'not_required',
-          detail: 'Supabase is not configured for this process.'
-        },
+    database: {
+      status: database.status,
+      detail: database.detail
+    },
+    storage: {
+      status: storage.status,
+      detail: storage.detail
+    },
     emailDelivery: {
       status: config.emailDeliveryAllowed ? 'deferred' : 'not_required',
       detail: config.emailDeliveryAllowed
-        ? 'Recipient email delivery is allowed by config but not implemented in Phase 1.'
+        ? 'Recipient email delivery is allowed by config but not implemented in Phase 2.'
         : 'Recipient email delivery is disabled.'
     },
     legacyGithubSync: {
@@ -45,7 +47,7 @@ export function evaluateReadiness(config: AppConfig): {
     },
     credentialApis: {
       status: 'not_required',
-      detail: 'Credential platform APIs are not implemented in Phase 1.'
+      detail: 'Credential platform APIs are not implemented in Phase 2.'
     }
   };
 
@@ -57,7 +59,7 @@ export function evaluateReadiness(config: AppConfig): {
   return {
     ready,
     checks,
-    scope: 'phase1-foundation',
+    scope: 'phase2-database',
     platformReady: false
   };
 }
@@ -69,17 +71,17 @@ export async function registerHealthRoutes(app: FastifyInstance, config: AppConf
   app.get('/healthz', async () => ({
     ok: true,
     live: true,
-    phase: 1,
-    scope: 'phase1-foundation',
+    phase: 2,
+    scope: 'phase2-database',
     startedAt
   }));
 
   app.get('/readyz', async (_request, reply) => {
-    const evaluation = evaluateReadiness(config);
+    const evaluation = await evaluateReadiness(config);
     return reply.status(evaluation.ready ? 200 : 503).send({
       ok: evaluation.ready,
       ready: evaluation.ready,
-      phase: 1,
+      phase: 2,
       scope: evaluation.scope,
       platformReady: evaluation.platformReady,
       checks: evaluation.checks,
@@ -90,7 +92,7 @@ export async function registerHealthRoutes(app: FastifyInstance, config: AppConf
   app.get('/api/v1/meta', async () => ({
     ok: true,
     service: 'csun-career-center-ebadges',
-    phase: 1,
+    phase: 2,
     public: publicConfigView(config)
   }));
 
@@ -98,7 +100,7 @@ export async function registerHealthRoutes(app: FastifyInstance, config: AppConf
     ok: true,
     appEnv: config.APP_ENV,
     enableDevRoutes: config.enableDevRoutes,
-    phase: 1,
+    phase: 2,
     scope: config.foundationScope,
     platformReady: false
   }));
