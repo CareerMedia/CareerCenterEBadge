@@ -1,8 +1,11 @@
 # CSUN Career Center E-Badges
 
+> **V2 foundation (Phase 1)** lives alongside this legacy app. See [`engineering/README.md`](./engineering/README.md) for architecture, env isolation, and `npm run start:v2`. Legacy production entrypoint remains `npm start` → `server.js`.
+
 This repo turns the original certificate generator into a fuller badge platform while keeping the same coordinate-based certificate workflow.
 
 It now includes:
+
 - a standalone generator page at `/generator/`
 - formal public badge verification pages
 - a password-protected home page and badge registry
@@ -12,6 +15,7 @@ It now includes:
 ## What is already configured
 
 Default branding and content now match your latest request:
+
 - System name: `CSUN Career Center E-Badges`
 - Badge title: `Career Champion`
 - Issuer: `CSUN Career Center`
@@ -25,6 +29,7 @@ Default branding and content now match your latest request:
 ## What the app does
 
 ### 1. Standalone generator page
+
 Path:
 
 ```text
@@ -34,6 +39,7 @@ Path:
 This is the page you can link to directly or embed elsewhere.
 
 It:
+
 - asks for the recipient name
 - auto-fills today’s date in long format like `April 7, 2026`
 - still lets the date be edited
@@ -44,11 +50,13 @@ It:
 - lets the user download the certificate PDF named like `Name_Certificate.pdf`
 
 The generator page was updated to:
+
 - remove the back-to-home button
 - remove the open-registry button
 - remove the footer
 
 ### 2. Public badge verification pages
+
 Each issued badge gets its own public page in:
 
 ```text
@@ -56,6 +64,7 @@ docs/badges/<badge-slug>/index.html
 ```
 
 Each badge page shows:
+
 - badge image
 - recipient name
 - badge title
@@ -69,12 +78,14 @@ Each badge page shows:
 - valid / never expires status
 
 The badge page was updated to:
+
 - remove the generate-another-credential link
 - remove the search-all-public-badges link
 - remove the return-home link
 - remove the footer menus
 
 ### 3. Protected home page and protected registry
+
 Paths:
 
 ```text
@@ -85,6 +96,7 @@ Paths:
 These are protected with the password configured via the `PUBLIC_PASSWORD` environment variable (Render → Environment). The same password also protects the searchable registry data feed routes used by the home page and registry.
 
 ### 4. Admin dashboard
+
 Path:
 
 ```text
@@ -94,6 +106,7 @@ Path:
 The admin dashboard is password-only and uses the value configured via the `ADMIN_PASSWORD` environment variable (Render → Environment). The literal value is never stored in the repo.
 
 From admin you can:
+
 - issue badges manually
 - search awardees
 - copy badge links
@@ -118,6 +131,7 @@ Uses Brevo’s transactional API: `POST https://api.brevo.com/v3/smtp/email` wit
 ## Where your generated links and records live
 
 Backend source files:
+
 - `data/badges.json` — master record of all issued badges
 - `data/badge-links.csv` — exportable list of all badge links and file paths
 - `data/badge-catalog.json` — badge template definitions
@@ -126,6 +140,7 @@ Backend source files:
 - `data/email-config.json` — Brevo / automatic award email settings (persisted separately so they survive deploys and stay synced on the GitHub data branch)
 
 Generated public files:
+
 - `docs/index.html`
 - `docs/registry/index.html`
 - `docs/generator/index.html`
@@ -199,12 +214,12 @@ That makes newly generated badge pages use the correct full public link.
 ## Delivered state
 
 This package is clean and ready to upload:
+
 - one default badge template: `Career Champion`
 - no issued badge records yet
 - admin password set
 - public directory password set
 - updated CSUN branding and styling included
-
 
 ## Preventing badge loss on Render redeploys
 

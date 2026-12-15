@@ -1,18 +1,72 @@
 {
-  "name": "career-center-badge-system",
-  "version": "1.0.0",
+  "name": "csun-career-center-ebadges",
+  "version": "2.0.0-phase1",
   "private": true,
-  "description": "Static GitHub Pages badge verification site with a private local admin issuer dashboard and certificate generator.",
-  "dependencies": {
-    "nodemailer": "^6.9.16"
+  "description": "CSUN Career Center E-Badges — V2 modular monolith (Phase 1 foundation) with preserved V1 legacy implementation.",
+  "engines": {
+    "node": "22.x"
   },
   "scripts": {
     "start": "node --max-old-space-size=384 server.js",
-    "build": "node build-site.js",
-    "prune-backups": "node scripts/prune-remote-backups.js",
-    "load-test": "node scripts/load-test.js"
+    "legacy:start": "npm run start",
+    "legacy:build": "node build-site.js",
+    "legacy:prune-backups": "node scripts/prune-remote-backups.js",
+    "legacy:load-test": "node scripts/load-test.js",
+    "dev": "concurrently -k -n api,web -c red,cyan \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "tsx watch --clear-screen=false apps/api/src/index.ts",
+    "dev:web": "vite --config apps/web/vite.config.ts",
+    "build:v2": "npm run build:web && npm run build:api",
+    "build": "npm run build:v2",
+    "build:web": "vite build --config apps/web/vite.config.ts",
+    "build:api": "node scripts/v2/build-api.mjs",
+    "start:v2": "node --max-old-space-size=384 dist/v2-server.cjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p apps/api/tsconfig.json --noEmit && tsc -p apps/web/tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --check .",
+    "format:write": "prettier --write .",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "test:v1-regression": "node scripts/v2/v1-regression-smoke.mjs",
+    "validate": "npm run format && npm run lint && npm run typecheck && npm run test && npm run build"
   },
-  "engines": {
-    "node": "22.x"
+  "dependencies": {
+    "@fastify/helmet": "^13.0.1",
+    "@fastify/static": "^11.0.0",
+    "close-with-grace": "^2.2.0",
+    "fastify": "^5.2.1",
+    "lucide-react": "^0.475.0",
+    "nodemailer": "^10.6.7",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-router-dom": "^7.1.5",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.20.0",
+    "@playwright/test": "^1.50.1",
+    "@tailwindcss/vite": "^4.0.6",
+    "@testing-library/jest-dom": "^8.0.0",
+    "@testing-library/react": "^16.2.0",
+    "@testing-library/user-event": "^14.6.1",
+    "@types/node": "^22.13.4",
+    "@types/react": "^19.0.8",
+    "@types/react-dom": "^19.0.3",
+    "@vitejs/plugin-react": "^4.3.4",
+    "concurrently": "^9.1.2",
+    "esbuild": "^0.25.12",
+    "eslint": "^9.20.1",
+    "eslint-config-prettier": "^10.0.1",
+    "eslint-plugin-react-hooks": "^5.1.0",
+    "eslint-plugin-react-refresh": "^0.4.19",
+    "globals": "^15.15.0",
+    "jsdom": "^26.0.0",
+    "prettier": "^3.5.1",
+    "tailwindcss": "^4.0.6",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3",
+    "typescript-eslint": "^8.24.0",
+    "vite": "^6.4.0",
+    "vitest": "^5.1.2"
   }
 }

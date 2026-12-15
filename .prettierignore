@@ -1,0 +1,21 @@
+# Legacy V1 (do not reformat during V2 work)
+server.js
+build-site.js
+admin/**
+docs/**
+data/**
+lib/**
+scripts/load-test.js
+scripts/prune-remote-backups.js
+node_modules/**
+dist/**
+apps/web/dist/**
+coverage/**
+playwright-report/**
+test-results/**
+local-screenshots/**
+package-lock.json
+*.ndjson
+*.csv
+*.png
+*.svg

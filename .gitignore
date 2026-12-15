@@ -1,8 +1,25 @@
 node_modules/
 .env
 .env.*
+!.env.example
 .DS_Store
 *.bak
 *.orig
 *.tmp
 npm-debug.log*
+local-screenshots/
+
+# V2 build / test artifacts
+dist/
+apps/web/dist/
+coverage/
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+
+# Local secrets / private snapshots (never commit)
+private/
+*.pem
+*.key
+supabase/.temp/
