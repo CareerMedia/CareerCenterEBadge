@@ -7,6 +7,7 @@ export type ApiErrorCode =
   | 'validation_error'
   | 'rate_limited'
   | 'not_ready'
+  | 'dependency_unavailable'
   | 'internal_error';
 
 export class AppError extends Error {

@@ -25,7 +25,8 @@ const PRODUCTION = AUTHORITATIVE_SUPABASE_PROJECTS.production;
 describe('Phase 2 migration inventory', () => {
   it('lists deterministic ordered SQL migrations', () => {
     const files = listMigrationFiles(resolveMigrationsDir());
-    expect(files.length).toBeGreaterThanOrEqual(4);
+    expect(files.length).toBeGreaterThanOrEqual(5);
+    expect(files.some((file) => file.filename.includes('phase3_staff_auth'))).toBe(true);
     const names = files.map((file) => file.filename);
     expect(names).toEqual([...names].sort());
     expect(names.some((name) => name.includes('core_schema'))).toBe(true);

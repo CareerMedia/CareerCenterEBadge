@@ -30,8 +30,8 @@ describe('V2 API foundation', () => {
     const body = response.json();
     expect(body.ok).toBe(true);
     expect(body.live).toBe(true);
-    expect(body.phase).toBe(2);
-    expect(body.scope).toBe('phase2-database');
+    expect(body.phase).toBe(3);
+    expect(body.scope).toBe('phase3-auth');
     expect(body.ready).toBeUndefined();
   });
 
@@ -41,7 +41,7 @@ describe('V2 API foundation', () => {
     const body = response.json();
     expect(body.ready).toBe(true);
     expect(body.platformReady).toBe(false);
-    expect(body.scope).toBe('phase2-database');
+    expect(body.scope).toBe('phase3-auth');
     expect(body.checks.database.status).toBe('not_required');
     expect(body.checks.storage.status).toBe('not_required');
     expect(body.checks.credentialApis.status).toBe('not_required');
@@ -137,7 +137,7 @@ describe('evaluateReadiness', () => {
     const result = await evaluateReadiness(config);
     expect(result.ready).toBe(true);
     expect(result.platformReady).toBe(false);
-    expect(result.scope).toBe('phase2-database');
+    expect(result.scope).toBe('phase3-auth');
     expect(result.checks.database?.status).toBe('not_required');
   });
 

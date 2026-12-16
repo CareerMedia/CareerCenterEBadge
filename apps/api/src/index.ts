@@ -5,6 +5,7 @@ import { parseAppConfig } from '../../../shared/src/index.js';
 import { loadDotEnv } from './config/load-dotenv.js';
 import { closeSharedPgPool } from './infra/supabase/pool.js';
 import { buildApp } from './app.js';
+import { sanitizeLogText } from './lib/sanitize-log.js';
 
 function fsExists(candidate: string): boolean {
   return fs.existsSync(path.join(candidate, 'index.html'));
@@ -28,7 +29,7 @@ async function main(): Promise<void> {
     {
       appEnv: config.APP_ENV,
       port: config.PORT,
-      phase: 2,
+      phase: 3,
       supabaseConfigured: config.supabaseConfigured,
       emailDeliveryAllowed: config.emailDeliveryAllowed
     },
@@ -47,6 +48,9 @@ async function main(): Promise<void> {
 }
 
 main().catch((error) => {
-  console.error('Fatal startup error:', error instanceof Error ? error.message : error);
+  console.error(
+    'Fatal startup error:',
+    sanitizeLogText(error instanceof Error ? error.message : String(error))
+  );
   process.exit(1);
 });

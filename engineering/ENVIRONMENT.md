@@ -4,14 +4,19 @@
 
 ## Core variables
 
-| Variable                 | Required Phase 1.1 | Notes                                                                           |
-| ------------------------ | ------------------ | ------------------------------------------------------------------------------- |
-| `APP_ENV`                | Yes                | `local` \| `test` \| `staging` \| `production`                                  |
-| `APP_BASE_URL`           | Yes                | Public origin, no trailing slash                                                |
-| `PORT`                   | No (default 8787)  | Render provides `PORT`                                                          |
-| `NODE_ENV`               | No                 | Must be `production` when `APP_ENV=production`                                  |
-| `EMAIL_DELIVERY_ENABLED` | No                 | Default false. Rejected unless `APP_ENV=production`                             |
-| `ENABLE_DEV_ROUTES`      | No                 | Defaults: local/test `true`, staging/production `false`. Rejected in production |
+| Variable                     | Required Phase 1.1 | Notes                                                                                            |
+| ---------------------------- | ------------------ | ------------------------------------------------------------------------------------------------ |
+| `APP_ENV`                    | Yes                | `local` \| `test` \| `staging` \| `production`                                                   |
+| `APP_BASE_URL`               | Yes                | Public origin, no trailing slash                                                                 |
+| `PORT`                       | No (default 8787)  | Render provides `PORT`                                                                           |
+| `NODE_ENV`                   | No                 | Must be `production` when `APP_ENV=production`                                                   |
+| `EMAIL_DELIVERY_ENABLED`     | No                 | Default false. Rejected unless `APP_ENV=production` (unrestricted production Brevo REST)         |
+| `EMAIL_STAGING_LIVE_TEST`    | No                 | Staging-only. Requires `EMAIL_TEST_INBOX_ALLOWLIST`. Never enables unrestricted staging delivery |
+| `EMAIL_TEST_INBOX_ALLOWLIST` | No                 | Comma-separated exact emails for authorized staging live tests                                   |
+| `BREVO_API_KEY`              | No                 | Server-only Brevo REST v3 API key (Auth email). Never expose to frontend                         |
+| `BREVO_SENDER_EMAIL`         | No                 | Verified Brevo sender for Auth email                                                             |
+| `BREVO_SENDER_NAME`          | No                 | Default `CSUN Career Center`                                                                     |
+| `ENABLE_DEV_ROUTES`          | No                 | Defaults: local/test `true`, staging/production `false`. Rejected in production                  |
 
 ## Authoritative Supabase identity map (version-controlled)
 

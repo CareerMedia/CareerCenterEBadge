@@ -15,7 +15,11 @@ export default defineConfig({
           name: 'node',
           environment: 'node',
           include: ['shared/**/*.test.ts', 'apps/api/test/**/*.test.ts'],
-          exclude: ['apps/api/test/staging.integration.test.ts']
+          exclude: [
+            'apps/api/test/staging.integration.test.ts',
+            'apps/api/test/auth.staging.test.ts',
+            'apps/api/test/auth.ops.staging.test.ts'
+          ]
         }
       },
       {

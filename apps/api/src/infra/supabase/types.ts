@@ -8,11 +8,19 @@ export type BadgeTemplateStatus = 'draft' | 'published' | 'archived';
 export type ArtifactKind = 'details_json' | 'open_badge_json' | 'credential_json';
 export type AssetBucket = 'public-assets' | 'private-assets';
 
+export type StaffStatus = 'invited' | 'active' | 'disabled';
+
 export type StaffProfileRow = {
   id: string;
   email: string;
   display_name: string;
+  status: StaffStatus;
   is_active: boolean;
+  invited_at: string | null;
+  invited_by: string | null;
+  activated_at: string | null;
+  disabled_at: string | null;
+  last_sign_in_at: string | null;
   created_at: string;
   updated_at: string;
 };
@@ -122,45 +130,51 @@ export type AppSchemaMetaRow = {
   applied_at: string;
 };
 
+type TableDef<Row, Insert, Update> = {
+  Row: Row;
+  Insert: Insert;
+  Update: Update;
+  Relationships: [];
+};
+
 /** Supabase generated-style Database map for createClient generics. */
 export type Database = {
   public: {
     Tables: {
-      staff_profiles: {
-        Row: StaffProfileRow;
-        Insert: Partial<StaffProfileRow> & Pick<StaffProfileRow, 'id' | 'email' | 'display_name'>;
-        Update: Partial<StaffProfileRow>;
-      };
-      recipients: {
-        Row: RecipientRow;
-        Insert: Partial<RecipientRow> & Pick<RecipientRow, 'display_name'>;
-        Update: Partial<RecipientRow>;
-      };
-      assets: {
-        Row: AssetRow;
-        Insert: Partial<AssetRow> &
-          Pick<AssetRow, 'bucket' | 'object_path' | 'mime_type' | 'byte_size'>;
-        Update: Partial<AssetRow>;
-      };
-      certificate_layouts: {
-        Row: CertificateLayoutRow;
-        Insert: Partial<CertificateLayoutRow> & Pick<CertificateLayoutRow, 'name'>;
-        Update: Partial<CertificateLayoutRow>;
-      };
-      badge_templates: {
-        Row: BadgeTemplateRow;
-        Insert: Partial<BadgeTemplateRow> & Pick<BadgeTemplateRow, 'id' | 'title'>;
-        Update: Partial<BadgeTemplateRow>;
-      };
-      badge_template_versions: {
-        Row: BadgeTemplateVersionRow;
-        Insert: Partial<BadgeTemplateVersionRow> &
-          Pick<BadgeTemplateVersionRow, 'template_id' | 'version_number' | 'snapshot'>;
-        Update: Partial<BadgeTemplateVersionRow>;
-      };
-      credentials: {
-        Row: CredentialRow;
-        Insert: Partial<CredentialRow> &
+      staff_profiles: TableDef<
+        StaffProfileRow,
+        Partial<StaffProfileRow> & Pick<StaffProfileRow, 'id' | 'email' | 'display_name'>,
+        Partial<StaffProfileRow>
+      >;
+      recipients: TableDef<
+        RecipientRow,
+        Partial<RecipientRow> & Pick<RecipientRow, 'display_name'>,
+        Partial<RecipientRow>
+      >;
+      assets: TableDef<
+        AssetRow,
+        Partial<AssetRow> & Pick<AssetRow, 'bucket' | 'object_path' | 'mime_type' | 'byte_size'>,
+        Partial<AssetRow>
+      >;
+      certificate_layouts: TableDef<
+        CertificateLayoutRow,
+        Partial<CertificateLayoutRow> & Pick<CertificateLayoutRow, 'name'>,
+        Partial<CertificateLayoutRow>
+      >;
+      badge_templates: TableDef<
+        BadgeTemplateRow,
+        Partial<BadgeTemplateRow> & Pick<BadgeTemplateRow, 'id' | 'title'>,
+        Partial<BadgeTemplateRow>
+      >;
+      badge_template_versions: TableDef<
+        BadgeTemplateVersionRow,
+        Partial<BadgeTemplateVersionRow> &
+          Pick<BadgeTemplateVersionRow, 'template_id' | 'version_number' | 'snapshot'>,
+        Partial<BadgeTemplateVersionRow>
+      >;
+      credentials: TableDef<
+        CredentialRow,
+        Partial<CredentialRow> &
           Pick<
             CredentialRow,
             | 'id'
@@ -171,35 +185,33 @@ export type Database = {
             | 'template_snapshot'
             | 'issue_date'
             | 'public_path'
-          >;
-        Update: Partial<CredentialRow>;
-      };
-      credential_artifacts: {
-        Row: CredentialArtifactRow;
-        Insert: Partial<CredentialArtifactRow> &
-          Pick<CredentialArtifactRow, 'credential_id' | 'artifact_kind' | 'content'>;
-        Update: Partial<CredentialArtifactRow>;
-      };
-      app_settings: {
-        Row: AppSettingsRow;
-        Insert: Partial<AppSettingsRow> & Pick<AppSettingsRow, 'key' | 'value'>;
-        Update: Partial<AppSettingsRow>;
-      };
-      audit_logs: {
-        Row: AuditLogRow;
-        Insert: Partial<AuditLogRow> & Pick<AuditLogRow, 'action'>;
-        Update: Partial<AuditLogRow>;
-      };
-      app_schema_meta: {
-        Row: AppSchemaMetaRow;
-        Insert: AppSchemaMetaRow;
-        Update: Partial<AppSchemaMetaRow>;
-      };
+          >,
+        Partial<CredentialRow>
+      >;
+      credential_artifacts: TableDef<
+        CredentialArtifactRow,
+        Partial<CredentialArtifactRow> &
+          Pick<CredentialArtifactRow, 'credential_id' | 'artifact_kind' | 'content'>,
+        Partial<CredentialArtifactRow>
+      >;
+      app_settings: TableDef<
+        AppSettingsRow,
+        Partial<AppSettingsRow> & Pick<AppSettingsRow, 'key' | 'value'>,
+        Partial<AppSettingsRow>
+      >;
+      audit_logs: TableDef<
+        AuditLogRow,
+        Partial<AuditLogRow> & Pick<AuditLogRow, 'action'>,
+        Partial<AuditLogRow>
+      >;
+      app_schema_meta: TableDef<AppSchemaMetaRow, AppSchemaMetaRow, Partial<AppSchemaMetaRow>>;
     };
     Views: Record<string, never>;
     Functions: {
       is_staff: { Args: Record<string, never>; Returns: boolean };
     };
+    Enums: Record<string, never>;
+    CompositeTypes: Record<string, never>;
   };
 };
 

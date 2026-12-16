@@ -74,6 +74,34 @@ const envSchema = z.object({
   SUPABASE_PROJECT_REF_PRODUCTION: optionalProjectRef,
   EMAIL_DELIVERY_ENABLED: booleanFromEnv,
   /**
+   * Staging-only: authorize live Brevo REST sends to EMAIL_TEST_INBOX_ALLOWLIST.
+   * Never enables unrestricted staging delivery.
+   */
+  EMAIL_STAGING_LIVE_TEST: booleanFromEnv,
+  /** Comma-separated recipient allowlist for authorized staging live email tests. */
+  EMAIL_TEST_INBOX_ALLOWLIST: z
+    .string()
+    .optional()
+    .transform((v) => {
+      if (!v || !String(v).trim()) return [] as string[];
+      return String(v)
+        .split(',')
+        .map((entry) => entry.trim().toLowerCase())
+        .filter(Boolean);
+    }),
+  BREVO_API_KEY: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim() ? v.trim() : undefined)),
+  BREVO_SENDER_EMAIL: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim() ? v.trim().toLowerCase() : undefined)),
+  BREVO_SENDER_NAME: z
+    .string()
+    .optional()
+    .transform((v) => (v && v.trim() ? v.trim() : 'CSUN Career Center')),
+  /**
    * Enables /dev/* diagnostic UI routes. Rejected in production.
    * Defaults: true for local/test, false for staging/production.
    */
@@ -87,12 +115,17 @@ export type AppConfig = z.infer<typeof envSchema> & {
   supabaseConfigured: boolean;
   supabaseIdentity: SupabaseIdentityMap;
   expectedSupabaseProjectRef: string | null;
+  /**
+   * Legacy alias: production + EMAIL_DELIVERY_ENABLED.
+   * Prefer resolveEmailDelivery() for recipient-aware gates (staging allowlist).
+   */
   emailDeliveryAllowed: boolean;
+  emailTestInboxAllowlist: string[];
   enableDevRoutes: boolean;
   isProduction: boolean;
   isStaging: boolean;
-  /** Phase 2: database/storage foundation (not full credential platform). */
-  foundationScope: 'phase2-database';
+  /** Phase 3: authentication + staff accounts (not full credential platform). */
+  foundationScope: 'phase3-auth';
 };
 
 export type EnvSource = Record<string, string | undefined>;
@@ -114,6 +147,11 @@ export function parseAppConfig(source: EnvSource = process.env): AppConfig {
     SUPABASE_PROJECT_REF_STAGING: source.SUPABASE_PROJECT_REF_STAGING,
     SUPABASE_PROJECT_REF_PRODUCTION: source.SUPABASE_PROJECT_REF_PRODUCTION,
     EMAIL_DELIVERY_ENABLED: source.EMAIL_DELIVERY_ENABLED,
+    EMAIL_STAGING_LIVE_TEST: source.EMAIL_STAGING_LIVE_TEST,
+    EMAIL_TEST_INBOX_ALLOWLIST: source.EMAIL_TEST_INBOX_ALLOWLIST,
+    BREVO_API_KEY: source.BREVO_API_KEY,
+    BREVO_SENDER_EMAIL: source.BREVO_SENDER_EMAIL,
+    BREVO_SENDER_NAME: source.BREVO_SENDER_NAME,
     ENABLE_DEV_ROUTES: source.ENABLE_DEV_ROUTES,
     HOST: source.HOST,
     LOG_LEVEL: source.LOG_LEVEL
@@ -133,8 +171,26 @@ export function parseAppConfig(source: EnvSource = process.env): AppConfig {
   if (data.EMAIL_DELIVERY_ENABLED && data.APP_ENV !== 'production') {
     push(
       ['EMAIL_DELIVERY_ENABLED'],
-      'EMAIL_DELIVERY_ENABLED=true is only allowed when APP_ENV=production. Staging/local/test cannot enable recipient email delivery.'
+      'EMAIL_DELIVERY_ENABLED=true is only allowed when APP_ENV=production. Staging/local/test cannot enable unrestricted recipient email delivery.'
     );
+  }
+
+  if (data.EMAIL_STAGING_LIVE_TEST && data.APP_ENV !== 'staging') {
+    push(
+      ['EMAIL_STAGING_LIVE_TEST'],
+      'EMAIL_STAGING_LIVE_TEST=true is only allowed when APP_ENV=staging.'
+    );
+  }
+
+  if (data.EMAIL_STAGING_LIVE_TEST && data.EMAIL_TEST_INBOX_ALLOWLIST.length === 0) {
+    push(
+      ['EMAIL_TEST_INBOX_ALLOWLIST'],
+      'EMAIL_STAGING_LIVE_TEST=true requires a non-empty EMAIL_TEST_INBOX_ALLOWLIST.'
+    );
+  }
+
+  if (data.BREVO_SENDER_EMAIL && !data.BREVO_SENDER_EMAIL.includes('@')) {
+    push(['BREVO_SENDER_EMAIL'], 'BREVO_SENDER_EMAIL must be a valid email address.');
   }
 
   if (data.APP_ENV === 'production' && data.NODE_ENV !== 'production') {
@@ -354,21 +410,23 @@ export function parseAppConfig(source: EnvSource = process.env): AppConfig {
     SUPABASE_PROJECT_REF_STAGING: identity.staging,
     SUPABASE_PROJECT_REF_PRODUCTION: identity.production,
     ENABLE_DEV_ROUTES: enableDevRoutes,
+    BREVO_SENDER_NAME: data.BREVO_SENDER_NAME || 'CSUN Career Center',
     supabaseProjectRef: urlRef,
     supabaseConfigured,
     supabaseIdentity: identity,
     expectedSupabaseProjectRef: hasAnySupabase ? expectedRef : null,
     emailDeliveryAllowed,
+    emailTestInboxAllowlist: data.EMAIL_TEST_INBOX_ALLOWLIST,
     enableDevRoutes,
     isProduction: data.APP_ENV === 'production',
     isStaging: data.APP_ENV === 'staging',
-    foundationScope: 'phase2-database'
+    foundationScope: 'phase3-auth'
   };
 }
 
 export function redactSecrets(value: unknown): unknown {
   const secretKeyPattern =
-    /(password|secret|token|api[_-]?key|authorization|database_url|private[_-]?key|cookie)/i;
+    /(password|secret|token|api[_-]?key|authorization|database_url|private[_-]?key|cookie|action[_-]?link|hashed[_-]?token)/i;
 
   if (Array.isArray(value)) {
     return value.map((entry) => redactSecrets(entry));
@@ -393,6 +451,18 @@ export function redactSecrets(value: unknown): unknown {
     if (/postgres(ql)?:\/\/[^\s]+/i.test(value)) {
       return value.replace(/postgres(ql)?:\/\/[^\s]+/gi, '[REDACTED_DATABASE_URL]');
     }
+    if (/(token_hash|access_token|refresh_token|[?&]code=)/i.test(value)) {
+      return value
+        .replace(
+          /([?&](?:token_hash|tokenHash|token|code|access_token|refresh_token)=)[^&\s"'\\]*/gi,
+          '$1[REDACTED]'
+        )
+        .replace(
+          /\b(token_hash|tokenHash|access_token|refresh_token|code)\s*[:=]\s*[^\s,;]+/gi,
+          '$1=[REDACTED]'
+        )
+        .replace(/https?:\/\/[^\s"'\\]*\/auth\/v1\/[^\s"'\\]*/gi, '[REDACTED_AUTH_URL]');
+    }
   }
 
   return value;
@@ -407,8 +477,9 @@ export function publicConfigView(config: AppConfig) {
     supabaseConfigured: config.supabaseConfigured,
     emailDeliveryEnabled: false,
     emailDeliveryAllowed: config.emailDeliveryAllowed,
+    emailStagingLiveTest: false,
     enableDevRoutes: config.enableDevRoutes,
-    phase: 2 as const,
+    phase: 3 as const,
     scope: config.foundationScope,
     platformReady: false as const
   };

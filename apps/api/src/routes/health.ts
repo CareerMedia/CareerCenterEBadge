@@ -10,13 +10,13 @@ export type ReadinessCheckResult = {
 export type ReadinessChecks = Record<string, ReadinessCheckResult>;
 
 /**
- * Phase 2 readiness: when Supabase is configured, database + storage must pass.
- * Platform credential APIs remain unimplemented (platformReady stays false).
+ * Phase 3 readiness: when Supabase is configured, database + storage must pass.
+ * Credential platform APIs remain unimplemented (platformReady stays false).
  */
 export async function evaluateReadiness(config: AppConfig): Promise<{
   ready: boolean;
   checks: ReadinessChecks;
-  scope: 'phase2-database';
+  scope: 'phase3-auth';
   platformReady: false;
 }> {
   const database = await checkDatabaseReadiness(config);
@@ -35,11 +35,23 @@ export async function evaluateReadiness(config: AppConfig): Promise<{
       status: storage.status,
       detail: storage.detail
     },
+    auth: {
+      status: config.supabaseConfigured ? 'pass' : 'not_required',
+      detail: config.supabaseConfigured
+        ? 'Staff authentication routes are registered (Supabase Auth + staff_profiles).'
+        : 'Supabase Auth is not configured for this process.'
+    },
     emailDelivery: {
-      status: config.emailDeliveryAllowed ? 'deferred' : 'not_required',
+      status: config.emailDeliveryAllowed
+        ? 'deferred'
+        : config.EMAIL_STAGING_LIVE_TEST
+          ? 'deferred'
+          : 'not_required',
       detail: config.emailDeliveryAllowed
-        ? 'Recipient email delivery is allowed by config but not implemented in Phase 2.'
-        : 'Recipient email delivery is disabled.'
+        ? 'Production Brevo REST auth email delivery is enabled. Award emails remain Phase 13.'
+        : config.EMAIL_STAGING_LIVE_TEST
+          ? 'Staging live email test mode is armed for EMAIL_TEST_INBOX_ALLOWLIST only (Brevo REST).'
+          : 'External auth email delivery is disabled for this environment (generateLink only; Brevo REST not sending).'
     },
     legacyGithubSync: {
       status: 'not_required',
@@ -47,7 +59,7 @@ export async function evaluateReadiness(config: AppConfig): Promise<{
     },
     credentialApis: {
       status: 'not_required',
-      detail: 'Credential platform APIs are not implemented in Phase 2.'
+      detail: 'Credential platform APIs are not implemented in Phase 3.'
     }
   };
 
@@ -59,7 +71,7 @@ export async function evaluateReadiness(config: AppConfig): Promise<{
   return {
     ready,
     checks,
-    scope: 'phase2-database',
+    scope: 'phase3-auth',
     platformReady: false
   };
 }
@@ -71,8 +83,8 @@ export async function registerHealthRoutes(app: FastifyInstance, config: AppConf
   app.get('/healthz', async () => ({
     ok: true,
     live: true,
-    phase: 2,
-    scope: 'phase2-database',
+    phase: 3,
+    scope: 'phase3-auth',
     startedAt
   }));
 
@@ -81,7 +93,7 @@ export async function registerHealthRoutes(app: FastifyInstance, config: AppConf
     return reply.status(evaluation.ready ? 200 : 503).send({
       ok: evaluation.ready,
       ready: evaluation.ready,
-      phase: 2,
+      phase: 3,
       scope: evaluation.scope,
       platformReady: evaluation.platformReady,
       checks: evaluation.checks,
@@ -92,7 +104,7 @@ export async function registerHealthRoutes(app: FastifyInstance, config: AppConf
   app.get('/api/v1/meta', async () => ({
     ok: true,
     service: 'csun-career-center-ebadges',
-    phase: 2,
+    phase: 3,
     public: publicConfigView(config)
   }));
 
@@ -100,7 +112,7 @@ export async function registerHealthRoutes(app: FastifyInstance, config: AppConf
     ok: true,
     appEnv: config.APP_ENV,
     enableDevRoutes: config.enableDevRoutes,
-    phase: 2,
+    phase: 3,
     scope: config.foundationScope,
     platformReady: false
   }));

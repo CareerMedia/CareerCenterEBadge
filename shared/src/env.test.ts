@@ -62,7 +62,7 @@ describe('parseAppConfig foundation', () => {
     expect(config.APP_ENV).toBe('local');
     expect(config.supabaseConfigured).toBe(false);
     expect(config.enableDevRoutes).toBe(true);
-    expect(config.foundationScope).toBe('phase2-database');
+    expect(config.foundationScope).toBe('phase3-auth');
     expect(config.supabaseIdentity.staging).toBe(STAGING_REF);
     expect(config.supabaseIdentity.production).toBe(PRODUCTION_REF);
     expect(config.expectedSupabaseProjectRef).toBeNull();
@@ -76,6 +76,26 @@ describe('parseAppConfig foundation', () => {
         EMAIL_DELIVERY_ENABLED: 'true'
       })
     ).toThrow(/EMAIL_DELIVERY_ENABLED/);
+  });
+
+  it('rejects EMAIL_STAGING_LIVE_TEST outside staging or without allowlist', () => {
+    expect(() =>
+      parseAppConfig({
+        ...base,
+        EMAIL_STAGING_LIVE_TEST: 'true',
+        EMAIL_TEST_INBOX_ALLOWLIST: 'ops@example.com'
+      })
+    ).toThrow(/EMAIL_STAGING_LIVE_TEST/);
+
+    expect(() =>
+      parseAppConfig({
+        ...base,
+        APP_ENV: 'staging',
+        APP_BASE_URL: 'https://staging.example.com',
+        NODE_ENV: 'production',
+        EMAIL_STAGING_LIVE_TEST: 'true'
+      })
+    ).toThrow(/EMAIL_TEST_INBOX_ALLOWLIST/);
   });
 
   it('rejects ENABLE_DEV_ROUTES in production', () => {

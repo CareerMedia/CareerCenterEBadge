@@ -1,5 +1,6 @@
 import type { FastifyInstance } from 'fastify';
 import { AppError, toApiErrorBody } from '../../../../shared/src/index.js';
+import { sanitizeLoggedUrl, sanitizeLogText } from '../lib/sanitize-log.js';
 
 export async function registerErrorHandler(app: FastifyInstance): Promise<void> {
   app.setErrorHandler((error, request, reply) => {
@@ -42,7 +43,7 @@ export async function registerErrorHandler(app: FastifyInstance): Promise<void> 
       error &&
       'message' in error &&
       typeof (error as { message?: unknown }).message === 'string'
-        ? (error as { message: string }).message
+        ? sanitizeLogText((error as { message: string }).message)
         : 'Bad request';
 
     return reply.status(statusCode).send(
@@ -61,16 +62,17 @@ export async function registerErrorHandler(app: FastifyInstance): Promise<void> 
 
 export function registerNotFoundHandler(app: FastifyInstance, options: { spa: boolean }): void {
   app.setNotFoundHandler((request, reply) => {
+    const pathOnly = sanitizeLoggedUrl(request.url);
     const isApi =
-      request.url.startsWith('/api/') ||
-      request.url.startsWith('/healthz') ||
-      request.url.startsWith('/readyz');
+      pathOnly.startsWith('/api/') ||
+      pathOnly.startsWith('/healthz') ||
+      pathOnly.startsWith('/readyz');
 
     if (isApi || !options.spa || (request.method !== 'GET' && request.method !== 'HEAD')) {
       return reply.status(404).send(
         toApiErrorBody(
           new AppError({
-            message: isApi ? `API route not found: ${request.method} ${request.url}` : 'Not found',
+            message: isApi ? `API route not found: ${request.method} ${pathOnly}` : 'Not found',
             statusCode: 404,
             code: 'not_found',
             expose: true
