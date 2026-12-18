@@ -2,6 +2,25 @@
   "version": 1,
   "backups": [
     {
+      "backupId": "2026-12-18T20-59-24-400Z",
+      "reason": "Issued badge CSUNCC-20261218-0001",
+      "actor": "admin",
+      "createdAt": "2026-12-18T20:59:24.404Z",
+      "counts": {
+        "badges": 1294,
+        "deletedBadges": 2,
+        "templates": 3
+      },
+      "hashes": {
+        "appState": "047f2636912deb4a5adc25e80295dbe048df2a3dff121d00d065d74148ddf0e5",
+        "badgeLinksCsv": "614f24e9b7ccb61ad39bfe1a6950b33fb484dfab9c6a29876e80de93464c61b6"
+      },
+      "files": {
+        "appState": "data/backups/2026-12-18T20-59-24-400Z/app-state.json",
+        "badgeLinksCsv": "data/backups/2026-12-18T20-59-24-400Z/badge-links.csv"
+      }
+    },
+    {
       "backupId": "2026-12-18T03-51-16-752Z",
       "reason": "Issued badge CSUNCC-20261217-0004",
       "actor": "admin",
@@ -151,25 +170,6 @@
       "files": {
         "appState": "data/backups/2026-12-16T20-20-46-509Z/app-state.json",
         "badgeLinksCsv": "data/backups/2026-12-16T20-20-46-509Z/badge-links.csv"
-      }
-    },
-    {
-      "backupId": "2026-12-16T07-24-20-109Z",
-      "reason": "Issued badge CSUNCC-20261215-0004",
-      "actor": "admin",
-      "createdAt": "2026-12-16T07:24:20.206Z",
-      "counts": {
-        "badges": 1285,
-        "deletedBadges": 2,
-        "templates": 3
-      },
-      "hashes": {
-        "appState": "53969069e97aebc345e7aaf40886167f0bdce91a1a30a05a6b101f528394f3e9",
-        "badgeLinksCsv": "a1a0b6860e288f737684c4b364d1b09f7ba0ff2d7283f4a57ef8b9b8d2fae66f"
-      },
-      "files": {
-        "appState": "data/backups/2026-12-16T07-24-20-109Z/app-state.json",
-        "badgeLinksCsv": "data/backups/2026-12-16T07-24-20-109Z/badge-links.csv"
       }
     },
     {
