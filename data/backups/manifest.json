@@ -97,44 +97,6 @@
       }
     },
     {
-      "backupId": "2026-12-17T17-54-04-852Z",
-      "reason": "Issued badge CSUNCC-20261217-0001",
-      "actor": "admin",
-      "createdAt": "2026-12-17T17:54:04.855Z",
-      "counts": {
-        "badges": 1290,
-        "deletedBadges": 2,
-        "templates": 3
-      },
-      "hashes": {
-        "appState": "631fc08c9fffcf2a5e254a8014943147c7c5d5f8aaa508d3137df5c4aa61f079",
-        "badgeLinksCsv": "a3d2a4255bfce36ac054d48ac278f80fedf0e0907a04b57603cc8b3ef10bbb27"
-      },
-      "files": {
-        "appState": "data/backups/2026-12-17T17-54-04-852Z/app-state.json",
-        "badgeLinksCsv": "data/backups/2026-12-17T17-54-04-852Z/badge-links.csv"
-      }
-    },
-    {
-      "backupId": "2026-12-17T06-15-30-151Z",
-      "reason": "Issued badge CSUNCC-20261216-0004",
-      "actor": "admin",
-      "createdAt": "2026-12-17T06:15:30.154Z",
-      "counts": {
-        "badges": 1289,
-        "deletedBadges": 2,
-        "templates": 3
-      },
-      "hashes": {
-        "appState": "ca226cac8c796fe540ee51c800b64119478ad3ca5da585acbb6fa42aba428608",
-        "badgeLinksCsv": "2730778df0846febca9f30284207e0c0c42becfc95135c64b1f035954f0588e4"
-      },
-      "files": {
-        "appState": "data/backups/2026-12-17T06-15-30-151Z/app-state.json",
-        "badgeLinksCsv": "data/backups/2026-12-17T06-15-30-151Z/badge-links.csv"
-      }
-    },
-    {
       "backupId": "2026-12-16T22-01-52-421Z",
       "reason": "Issued badge CSUNCC-20261216-0002",
       "actor": "admin",
@@ -645,25 +607,6 @@
       "files": {
         "appState": "data/backups/2026-11-19T23-46-39-338Z/app-state.json",
         "badgeLinksCsv": "data/backups/2026-11-19T23-46-39-338Z/badge-links.csv"
-      }
-    },
-    {
-      "backupId": "2026-11-18T23-04-33-710Z",
-      "reason": "Issued badge CSUNCC-20260101-0001 (+1 earlier changes)",
-      "actor": "admin",
-      "createdAt": "2026-11-18T23:04:33.713Z",
-      "counts": {
-        "badges": 1008,
-        "deletedBadges": 2,
-        "templates": 3
-      },
-      "hashes": {
-        "appState": "eb5e6c1d67e88dfd8415bcf2323c70824b758213bcafb601a1faaeb96123308e",
-        "badgeLinksCsv": "3c51f7a33613ce515b0adc8d35d359eb69b11a53a788a8a434090c403dcc5dea"
-      },
-      "files": {
-        "appState": "data/backups/2026-11-18T23-04-33-710Z/app-state.json",
-        "badgeLinksCsv": "data/backups/2026-11-18T23-04-33-710Z/badge-links.csv"
       }
     },
     {
