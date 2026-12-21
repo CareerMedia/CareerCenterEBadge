@@ -23,3 +23,7 @@ private/
 *.pem
 *.key
 supabase/.temp/
+
+# Legacy migration snapshots, plans, and private reports (never commit)
+migration-snapshots/
+.migration-work/

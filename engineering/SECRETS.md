@@ -12,3 +12,5 @@
 ## Local private material
 
 Use ignored paths such as `private/` for any temporary exports. Never commit migration dumps containing student PII.
+
+Legacy migration (Phase 4): source snapshots belong under `migration-snapshots/` and reports under `.migration-work/` (both git-ignored). Files named `*.private.json` contain recipient-identifying data and must not be shared. Secrets found in V1 data (Brevo/SMTP keys, passwords, tokens) are redacted before archiving and never copied into tables or reports. See [MIGRATION.md](./MIGRATION.md).

@@ -52,12 +52,17 @@ Do **not** set `NODE_TLS_REJECT_UNAUTHORIZED=0`. Optional ops aid: `NODE_EXTRA_C
 
 Version-controlled SQL: `supabase/migrations/`.
 
-| Filename                                | Purpose                                                                               |
-| --------------------------------------- | ------------------------------------------------------------------------------------- |
-| `20261215120000_phase2_extensions.sql`  | `pgcrypto`; `app_schema_meta` singleton (`phase=2`, `schema_version=phase2-20261215`) |
-| `20261215120100_phase2_core_schema.sql` | Application tables, constraints, indexes, immutability triggers                       |
-| `20261215120200_phase2_rls_grants.sql`  | `is_staff()`, FORCE RLS, grants, table policies                                       |
-| `20261215120300_phase2_storage.sql`     | `public-assets` / `private-assets` buckets + storage.object policies                  |
+| Filename                                                                          | Purpose                                                                                                                                                                                             |
+| --------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `20261215120000_phase2_extensions.sql`                                            | `pgcrypto`; `app_schema_meta` singleton (`phase=2`, `schema_version=phase2-20261215`)                                                                                                               |
+| `20261215120100_phase2_core_schema.sql`                                           | Application tables, constraints, indexes, immutability triggers                                                                                                                                     |
+| `20261215120200_phase2_rls_grants.sql`                                            | `is_staff()`, FORCE RLS, grants, table policies                                                                                                                                                     |
+| `20261215120300_phase2_storage.sql`                                               | `public-assets` / `private-assets` buckets + storage.object policies                                                                                                                                |
+| `20261215140000_phase3_staff_auth.sql` / `…140100_phase3_service_role_grants.sql` | Phase 3 staff auth (see [AUTH.md](./AUTH.md))                                                                                                                                                       |
+| `20261221120000_phase4_legacy_migration.sql`                                      | Phase 4: relaxed credential id format, `credentials.legacy_record`, `legacy_record` immutability, `legacy_migration_runs` / `legacy_migration_records` (RLS forced, staff read, service-role write) |
+| `20261221120100_phase4_migration_records_key_fix.sql`                             | Forward fix: `legacy_migration_records.source_key` check rewritten as `length between 1 and 256` + character class (PostgreSQL regex bounds cannot exceed 255)                                      |
+
+Phase 4 does not change `app_schema_meta` (still `phase2-20261215`). See [MIGRATION.md](./MIGRATION.md).
 
 Guarded commands:
 
@@ -68,22 +73,24 @@ npm run db:migrate:staging
 
 Applied versions are recorded in `public.app_migration_history` (created by the migrator if needed). Guarantees: rejects production identity and `APP_ENV=production`; does not auto-run on ordinary startup; does not reset/truncate hosted databases.
 
-## Application tables (12) and purposes
+## Application tables (12 + 2 Phase 4 migration tables) and purposes
 
-| Table                     | Purpose                                                   |
-| ------------------------- | --------------------------------------------------------- |
-| `app_schema_meta`         | Singleton readiness marker (`phase`, `schema_version`)    |
-| `app_migration_history`   | Applied migration versions/filenames                      |
-| `staff_profiles`          | Active staff linked to `auth.users` (`id = auth.uid()`)   |
-| `recipients`              | Award recipients; email is **not** a unique identity key  |
-| `assets`                  | Metadata for objects in storage buckets                   |
-| `certificate_layouts`     | Certificate visual layout JSON (coords/fonts/colors)      |
-| `badge_templates`         | Template catalog (`draft` / `published` / `archived`)     |
-| `badge_template_versions` | Immutable published snapshots referenced by credentials   |
-| `credentials`             | Issued credentials (V1 id/slug/issuance semantics)        |
-| `credential_artifacts`    | Portable JSON artifacts per credential                    |
-| `app_settings`            | Non-secret JSON settings (secret keys forbidden by check) |
-| `audit_logs`              | Append-oriented operational audit events                  |
+| Table                      | Purpose                                                    |
+| -------------------------- | ---------------------------------------------------------- |
+| `app_schema_meta`          | Singleton readiness marker (`phase`, `schema_version`)     |
+| `app_migration_history`    | Applied migration versions/filenames                       |
+| `staff_profiles`           | Active staff linked to `auth.users` (`id = auth.uid()`)    |
+| `recipients`               | Award recipients; email is **not** a unique identity key   |
+| `assets`                   | Metadata for objects in storage buckets                    |
+| `certificate_layouts`      | Certificate visual layout JSON (coords/fonts/colors)       |
+| `badge_templates`          | Template catalog (`draft` / `published` / `archived`)      |
+| `badge_template_versions`  | Immutable published snapshots referenced by credentials    |
+| `credentials`              | Issued credentials (V1 id/slug/issuance semantics)         |
+| `credential_artifacts`     | Portable JSON artifacts per credential                     |
+| `app_settings`             | Non-secret JSON settings (secret keys forbidden by check)  |
+| `audit_logs`               | Append-oriented operational audit events                   |
+| `legacy_migration_runs`    | Phase 4: one row per migration apply run (ids/hashes only) |
+| `legacy_migration_records` | Phase 4: per-record outcome ledger for each run            |
 
 ### Entity relationships (summary)
 
@@ -101,7 +108,8 @@ staff_profiles 1—* audit_logs (optional actor)
 
 ### Notable constraints and indexes
 
-- Credential id: `^[A-Z][A-Z0-9]*-[0-9]{8}-[0-9]{4}$`; unique slug; soft-delete → `identifier_reserved` (IDs never reused).
+- Credential id: `^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$` since Phase 4 (Phase 2 used `^[A-Z][A-Z0-9]*-[0-9]{8}-[0-9]{4}$`, which rejected ids V1 can legitimately hold); unique slug; soft-delete → `identifier_reserved` (IDs never reused).
+- `credentials.legacy_record` (Phase 4): original V1 fields without a dedicated column; JSON object; immutable once set; never public.
 - `credentials.never_expires` default `true`; `issuance_source` in (`admin`,`public`,`bulk`,`migration`) or null.
 - Recipients: index on `email_normalized` only — **no unique email constraint**.
 - Unique `(bucket, object_path)` on assets; unique `(template_id, version_number)`; unique `(credential_id, artifact_kind)`.
@@ -109,17 +117,17 @@ staff_profiles 1—* audit_logs (optional actor)
 
 ## Historical immutability
 
-| Control                           | Behavior                                                                         |
-| --------------------------------- | -------------------------------------------------------------------------------- |
-| `badge_template_versions` trigger | Published rows cannot be updated or deleted; referenced drafts cannot be deleted |
-| `certificate_layouts` trigger     | Layouts referenced by **published** template versions cannot be mutated/deleted  |
-| `credentials` trigger             | `id`, `slug`, `issue_date`, snapshots, `template_version_id` immutable           |
+| Control                           | Behavior                                                                                                                  |
+| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `badge_template_versions` trigger | Published rows cannot be updated or deleted; referenced drafts cannot be deleted                                          |
+| `certificate_layouts` trigger     | Layouts referenced by **published** template versions cannot be mutated/deleted                                           |
+| `credentials` trigger             | `id`, `slug`, `issue_date`, snapshots, `template_version_id` immutable; `legacy_record` immutable once non-null (Phase 4) |
 
 Credentials store both `template_version_id` and issue-time `template_snapshot` / `recipient_snapshot` so historical awards remain reconstructable if catalog rows later change (within immutability rules).
 
 ## RLS policies and privilege boundaries
 
-- RLS + `FORCE ROW LEVEL SECURITY` on all 12 application tables.
+- RLS + `FORCE ROW LEVEL SECURITY` on all 12 application tables and both Phase 4 migration tables (`legacy_migration_*`: staff `SELECT` only; writes by service role).
 - `public.is_staff()` (security definer): active `staff_profiles` row for `auth.uid()`.
 - `authenticated` alone is insufficient; `anon` has no private table grants.
 
@@ -156,6 +164,8 @@ Server upload helpers enforce path safety and MIME/size before service-role uplo
 
 ## V1 → V2 field mapping
 
+Summary below; the authoritative, implemented mapping and coverage matrix are in [MIGRATION.md](./MIGRATION.md).
+
 | V1 source                                                          | V2 destination                                                                                |
 | ------------------------------------------------------------------ | --------------------------------------------------------------------------------------------- |
 | `badges.json` id / slug / issueDateISO / verificationHash / status | `credentials`                                                                                 |
@@ -181,10 +191,11 @@ Responses must not echo connection strings or secret keys.
 
 ## Hosted test coverage and identity classes
 
-| Suite          | Command                            | Opens network?                   |
-| -------------- | ---------------------------------- | -------------------------------- |
-| Offline Vitest | `npm test`                         | No (synthetic configs only)      |
-| Hosted staging | `npm run test:staging-integration` | Yes — staging only, verified TLS |
+| Suite                      | Command                            | Opens network?                                       |
+| -------------------------- | ---------------------------------- | ---------------------------------------------------- |
+| Offline Vitest             | `npm test`                         | No (synthetic configs only)                          |
+| Hosted staging             | `npm run test:staging-integration` | Yes — staging only, verified TLS                     |
+| Hosted synthetic migration | `npm run test:migration-staging`   | Yes — staging only, synthetic `ZZ…` data, cleaned up |
 
 ### Security assertions by identity class
 
@@ -225,7 +236,7 @@ Synthetic objects use prefix `phase2-cert/`; tests clean up after themselves.
 ## Remaining limitations
 
 - No credential issuance/admin UI (Phase 3+).
-- No production migration apply authorization.
+- No production migration apply authorization (Phase 4 engine refuses `authorized_snapshot` writes).
 - No authenticated non-staff JWT integration test yet.
 - Open Badges / VC compliance not claimed.
 - PDF generation deferred; layouts stored as config only.

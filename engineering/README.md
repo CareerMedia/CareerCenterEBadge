@@ -15,5 +15,6 @@ This folder documents the V2 modular monolith. The legacy V1 application remains
 | [DEPENDENCY_AUDIT.md](./DEPENDENCY_AUDIT.md)           | Phase 1.2 dependency security clearance                     |
 | [DATABASE.md](./DATABASE.md)                           | Phase 2 Supabase schema, RLS, storage, migrations           |
 | [AUTH.md](./AUTH.md)                                   | Phase 3 Auth sessions, staff lifecycle, email limits        |
+| [MIGRATION.md](./MIGRATION.md)                         | Phase 4 legacy data migration engine, coverage matrix       |
 
-**Phase 3 status:** staff authentication and account management on the certified Phase 1–2 foundation. Credential issuance and public verification remain deferred.
+**Phase 4 status:** legacy V1 → V2 migration engine certified on synthetic data against staging. No production data has been exported or migrated. Credential issuance and public verification remain deferred.

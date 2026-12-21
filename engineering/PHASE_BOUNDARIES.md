@@ -22,7 +22,7 @@
 - Explicit hosted staging integration test entrypoint
 - Verified TLS with pinned Supabase CA
 
-## Phase 3 — this delivery
+## Phase 3 — certified
 
 - Supabase Auth staff login/logout with HttpOnly server sessions + CSRF
 - Invitation-only staff accounts (Admin Portal Staff Accounts page)
@@ -32,16 +32,31 @@
 - Brevo REST authentication email (generateLink + app delivery; no Supabase Auth SMTP)
 - Auth documentation (`engineering/AUTH.md`)
 
-## Explicitly deferred (Phase 4+)
+## Phase 4 — this delivery
 
-- Credential CRUD, bulk issue, certificates rendering
-- Public lookup/verification UI and approved public DB surfaces
-- Credential award email delivery
-- Migration from GitHub `badge-data`
-- Final Staff/Admin/public designs
-- Analytics, backups UI
-- Integration authentication
-- Production Supabase migration cutover
+- Legacy V1 → V2 migration engine (`apps/api/src/modules/migration/`): inventory, validate, plan, dry-run, apply, resume, verify
+- Immutable hashed source snapshots; deterministic plans; idempotent and resumable imports with a per-record ledger
+- Preservation of original ids, slugs, dates, statuses, verification hashes, recipient and template snapshots (`legacy_record`)
+- Private, versioned preservation archives for deferred V1 data (email, logs, analytics, bulk jobs, backups); secrets redacted
+- Guarded CLI (`npm run migrate:legacy`), staging-only, verified TLS; production-snapshot writes disabled
+- PII-free certification reports, coverage matrix, legacy URL manifest for Phase 12
+- Synthetic fixtures; offline + hosted synthetic certification
+- Documentation: [MIGRATION.md](./MIGRATION.md)
+
+Not done in Phase 4 (requires separate authorization or later phases): production snapshot export, real-data migration, cutover, live URL compatibility.
+
+## Explicitly deferred (Phase 5+)
+
+- Credential engine (Phase 5): CRUD, issuance, id generation honoring migrated reserved ids, **mandatory first-class credential expiration**, and the controlled conflict-resolution mechanism for post-import V1 changes
+- Full UI/UX redesign (Phase 6)
+- Bulk issuance, including historical bulk job import (Phase 10)
+- Public lookup/verification pages, legacy URL compatibility, and the mandatory portable-artifact privacy review (Phase 12)
+- Award email delivery and import of preserved email templates, settings, and delivery history (Phase 13)
+- Analytics, audit, error log, and backup history import or retirement decisions (Phase 14)
+- Certificate rendering, integration authentication
+- Production data export, final snapshot reconciliation, locally retained backup/restore procedure, and cutover (Phase 16, owner-authorized; release-blocking)
+
+Each later phase must import its preserved legacy data before it is complete (see MIGRATION.md §14).
 
 ## Known Phase 3 limitations
 

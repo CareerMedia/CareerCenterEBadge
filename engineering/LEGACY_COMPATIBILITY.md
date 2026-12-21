@@ -21,6 +21,10 @@ All V1 sources remain available for migration analysis:
 | Asset URL patterns under `/assets/`                                 | Deferred                                                                                        |
 | External widget issue API                                           | Deferred; V2 returns **501** on `POST /api/public/issue` so it cannot silently mint credentials |
 
+## Data compatibility (Phase 4)
+
+The migration engine ([MIGRATION.md](./MIGRATION.md)) preserves, per credential, the original id, slug, `/badges/<slug>/` path, issue date, status, verification hash, issue-time recipient/template snapshots, and every other original field (`legacy_record`), and stores V1-identical portable artifacts. Verification is **record-level only**; no route above is served or certified yet. `plan` writes a private legacy URL manifest that Phase 12 must use for route-parity tests.
+
 ## Compatibility approach (future)
 
 1. Keep pathnames stable on the public origin.

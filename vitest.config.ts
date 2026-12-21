@@ -18,7 +18,8 @@ export default defineConfig({
           exclude: [
             'apps/api/test/staging.integration.test.ts',
             'apps/api/test/auth.staging.test.ts',
-            'apps/api/test/auth.ops.staging.test.ts'
+            'apps/api/test/auth.ops.staging.test.ts',
+            'apps/api/test/migration.staging.test.ts'
           ]
         }
       },

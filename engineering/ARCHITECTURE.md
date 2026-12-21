@@ -25,18 +25,18 @@ server.js + lib/   Legacy V1 (preserved)
 
 ## Module boundaries (planned, not stubbed)
 
-| Domain                   | Future home                         | Phase           |
-| ------------------------ | ----------------------------------- | --------------- |
-| Config / isolation       | `shared` + `apps/api/src/config`    | 1 (done)        |
-| Health / readiness       | `apps/api/src/routes/health.ts`     | 1 (done)        |
-| Auth / staff             | `apps/api/src/modules/auth`         | 2+              |
-| Credentials              | `apps/api/src/modules/credentials`  | 3+              |
-| Templates / certificates | `apps/api/src/modules/templates`    | 3+              |
-| Bulk jobs                | `apps/api/src/modules/jobs`         | 3+              |
-| Email outbox             | `apps/api/src/modules/email`        | 3+              |
-| Integrations             | `apps/api/src/modules/integrations` | later           |
-| Analytics / audit        | `apps/api/src/modules/analytics`    | later           |
-| Migration                | `apps/api/src/modules/migration`    | migration phase |
+| Domain                   | Future home                         | Phase                                   |
+| ------------------------ | ----------------------------------- | --------------------------------------- |
+| Config / isolation       | `shared` + `apps/api/src/config`    | 1 (done)                                |
+| Health / readiness       | `apps/api/src/routes/health.ts`     | 1 (done)                                |
+| Auth / staff             | `apps/api/src/modules/auth`         | 2+                                      |
+| Credentials              | `apps/api/src/modules/credentials`  | 3+                                      |
+| Templates / certificates | `apps/api/src/modules/templates`    | 3+                                      |
+| Bulk jobs                | `apps/api/src/modules/jobs`         | 3+                                      |
+| Email outbox             | `apps/api/src/modules/email`        | 3+                                      |
+| Integrations             | `apps/api/src/modules/integrations` | later                                   |
+| Analytics / audit        | `apps/api/src/modules/analytics`    | later                                   |
+| Migration                | `apps/api/src/modules/migration`    | Phase 4 (implemented; see MIGRATION.md) |
 
 Empty domain folders are intentionally **not** created in Phase 1.
 
