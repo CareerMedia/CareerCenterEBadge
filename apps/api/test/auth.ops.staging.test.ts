@@ -9,6 +9,7 @@ import {
   createServiceSupabaseClient
 } from '../src/infra/supabase/index.js';
 import { buildApp } from '../src/app.js';
+import { closeSharedPgPool } from '../src/infra/supabase/pool.js';
 import { ACCESS_COOKIE, REFRESH_COOKIE, CSRF_COOKIE } from '../src/modules/auth/cookies.js';
 import { safeReturnPath } from '../src/modules/auth/session.js';
 import { cancelInvitation, inviteStaff, setStaffStatus } from '../src/modules/staff/service.js';
@@ -112,6 +113,7 @@ describe('Phase 3 operational certification (staging)', () => {
       await admin.from('staff_profiles').delete().eq('id', id);
       await admin.auth.admin.deleteUser(id);
     }
+    await closeSharedPgPool();
   }, 120_000);
 
   it('rejects public signup without creating an Auth account', async () => {

@@ -1,6 +1,6 @@
 import { AppError, type AppConfig } from '../../../../../shared/src/index.js';
 import { createServiceSupabaseClient } from '../../infra/supabase/clients.js';
-import { createPgPool } from '../../infra/supabase/pool.js';
+import { requireSharedPgPool } from '../../infra/supabase/pool.js';
 import { writeAuditLog } from '../auth/audit.js';
 import {
   countActiveStaff,
@@ -18,33 +18,29 @@ export async function listStaffProfiles(
   config: AppConfig,
   options: { q?: string; status?: StaffStatus | 'all' }
 ): Promise<StaffProfileRecord[]> {
-  const pool = createPgPool({ config, ephemeral: true, max: 1 });
-  try {
-    const params: unknown[] = [];
-    const clauses: string[] = [];
-    if (options.status && options.status !== 'all') {
-      params.push(options.status);
-      clauses.push(`status = $${params.length}`);
-    }
-    if (options.q?.trim()) {
-      params.push(`%${options.q.trim().toLowerCase()}%`);
-      clauses.push(
-        `(lower(email) like $${params.length} or lower(display_name) like $${params.length})`
-      );
-    }
-    const where = clauses.length ? `where ${clauses.join(' and ')}` : '';
-    const result = await pool.query<StaffProfileRecord>(
-      `select id, email, display_name, status, is_active, invited_at, invited_by,
-              activated_at, disabled_at, last_sign_in_at, created_at, updated_at
-       from public.staff_profiles
-       ${where}
-       order by lower(display_name) asc, email asc`,
-      params
-    );
-    return result.rows;
-  } finally {
-    await pool.end().catch(() => undefined);
+  const pool = requireSharedPgPool(config);
+  const params: unknown[] = [];
+  const clauses: string[] = [];
+  if (options.status && options.status !== 'all') {
+    params.push(options.status);
+    clauses.push(`status = $${params.length}`);
   }
+  if (options.q?.trim()) {
+    params.push(`%${options.q.trim().toLowerCase()}%`);
+    clauses.push(
+      `(lower(email) like $${params.length} or lower(display_name) like $${params.length})`
+    );
+  }
+  const where = clauses.length ? `where ${clauses.join(' and ')}` : '';
+  const result = await pool.query<StaffProfileRecord>(
+    `select id, email, display_name, status, is_active, invited_at, invited_by,
+            activated_at, disabled_at, last_sign_in_at, created_at, updated_at
+     from public.staff_profiles
+     ${where}
+     order by lower(display_name) asc, email asc`,
+    params
+  );
+  return result.rows;
 }
 
 export async function inviteStaff(

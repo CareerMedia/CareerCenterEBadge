@@ -32,7 +32,7 @@
 - Brevo REST authentication email (generateLink + app delivery; no Supabase Auth SMTP)
 - Auth documentation (`engineering/AUTH.md`)
 
-## Phase 4 — this delivery
+## Phase 4 — certified
 
 - Legacy V1 → V2 migration engine (`apps/api/src/modules/migration/`): inventory, validate, plan, dry-run, apply, resume, verify
 - Immutable hashed source snapshots; deterministic plans; idempotent and resumable imports with a per-record ledger
@@ -45,15 +45,31 @@
 
 Not done in Phase 4 (requires separate authorization or later phases): production snapshot export, real-data migration, cutover, live URL compatibility.
 
-## Explicitly deferred (Phase 5+)
+## Phase 5 — credential engine (final review complete; committed locally, awaiting owner certification)
 
-- Credential engine (Phase 5): CRUD, issuance, id generation honoring migrated reserved ids, **mandatory first-class credential expiration**, and the controlled conflict-resolution mechanism for post-import V1 changes
-- Full UI/UX redesign (Phase 6)
+- Core credential engine (`apps/api/src/modules/credentials/`): one authoritative issuance path, versioned authenticated staff API (`/api/v1/*`), Zod contracts in `shared/src/credentials.ts`
+- Database-backed, concurrency-safe V1-format identifier allocation that never reuses deleted or reserved ids
+- Idempotent issuance; recipients without accounts and without silent merges; issuance only from published template versions; certificate layout from the version or inherited from the organization default (V1 global template), with badge-only presentation preserved
+- **First-class expiration** (typed columns, template policies, timezone and DST handling, computed validity in SQL and TypeScript, legacy expiration typing)
+- Lifecycle matrix (revoke, delete, restore) and versioned corrections with optimistic concurrency, revision history, and preserved superseded artifacts
+- Verification by id, slug, or digest with internal and public-safe representations (public form not served); historical digests are never reported as currently valid
+- Registry with filters, six sorts, keyset pagination, and capped totals (all six sorts and query plans tested at 2,000+ synthetic rows)
+- Audit trail and `credential_events` outbox (no consumers, no email)
+- **Controlled migration conflict resolution** (`conflicts` / `resolve-conflicts`, synthetic-only): explicit confirmed decisions only, unresolved conflicts reported, cutover gate
+- Eight owner-approved product policies (see CREDENTIAL_ENGINE.md) and the Phase 6 design handoff: [UI_UX_HANDOFF.md](./UI_UX_HANDOFF.md)
+- Hosted synthetic certification and measurements; documentation: [CREDENTIAL_ENGINE.md](./CREDENTIAL_ENGINE.md)
+
+Not done in Phase 5: any UI, public verification or artifact routes, award email, bulk issuance, template editor, certificate rendering, production data.
+
+## Explicitly deferred (Phase 6+)
+
+- Full UI/UX redesign, designed collaboratively with the owner from [UI_UX_HANDOFF.md](./UI_UX_HANDOFF.md) (Phase 6; not started)
+- Template editor and expiration-policy authoring (Phase 9)
 - Bulk issuance, including historical bulk job import (Phase 10)
 - Public lookup/verification pages, legacy URL compatibility, and the mandatory portable-artifact privacy review (Phase 12)
 - Award email delivery and import of preserved email templates, settings, and delivery history (Phase 13)
 - Analytics, audit, error log, and backup history import or retirement decisions (Phase 14)
-- Certificate rendering, integration authentication
+- Certificate rendering, external generator and widget integration authentication
 - Production data export, final snapshot reconciliation, locally retained backup/restore procedure, and cutover (Phase 16, owner-authorized; release-blocking)
 
 Each later phase must import its preserved legacy data before it is complete (see MIGRATION.md §14).
@@ -61,7 +77,7 @@ Each later phase must import its preserved legacy data before it is complete (se
 ## Known Phase 3 limitations
 
 - V2 does not serve legacy credential pages.
-- Platform readiness remains false until credential business APIs exist.
+- Platform readiness (`platformReady`) remains false: the credential API exists but no staff or public interface uses it yet.
 - Session refresh mutex and email send deduplication are **single-process** only.
 - Hosting-provider access logs may still record raw URLs (outside application control).
 - Invitation dialog focus-trap is a mandatory Phase 6 accessibility item.

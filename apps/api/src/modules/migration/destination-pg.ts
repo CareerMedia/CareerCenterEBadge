@@ -21,6 +21,7 @@ import type {
   TemplateRow,
   VersionRow
 } from './destination.js';
+import type { CredentialExpiration } from '../credentials/expiration.js';
 import { MigrationError } from './errors.js';
 import type { AssetBucketName, JsonRecord } from './types.js';
 
@@ -155,7 +156,7 @@ function txFor(client: Q): DestinationTx {
     },
     async getRecipient(id) {
       const r = await client.query(
-        'select id, display_name, email_original, email_normalized from public.recipients where id = $1',
+        'select id, display_name, email_original, email_normalized, row_version from public.recipients where id = $1',
         [id]
       );
       const row = r.rows[0];
@@ -164,7 +165,8 @@ function txFor(client: Q): DestinationTx {
             id: row.id,
             displayName: row.display_name,
             emailOriginal: row.email_original,
-            emailNormalized: row.email_normalized
+            emailNormalized: row.email_normalized,
+            rowVersion: Number(row.row_version)
           }
         : null;
     },
@@ -180,12 +182,58 @@ function txFor(client: Q): DestinationTx {
                 status, never_expires, issuance_source, verification_hash, issue_date::text as issue_date,
                 ${ISO('issued_at')} as issued_at, public_path,
                 case when deleted_at is null then null else ${ISO('deleted_at')} end as deleted_at,
-                legacy_record
-           from public.credentials where id = $1`,
+                legacy_record, row_version, current_revision,
+                case when c.current_revision = 0
+                     then public.credential_effective_state(c) -> 'expiration'
+                     else (select r.previous_state -> 'expiration' from public.credential_revisions r
+                            where r.credential_id = c.id and r.revision_number = 1)
+                end as base_expiration
+           from public.credentials c where id = $1`,
         [id]
       );
       const row = r.rows[0];
       return row ? mapCredential(row) : null;
+    },
+    async getConflictResolution(recordKind, destinationKey) {
+      const r = await client.query(
+        `select decision, source_hash, destination_hash_after from public.legacy_conflict_resolutions
+          where record_kind = $1 and destination_key = $2
+          order by resolved_at desc, id desc limit 1`,
+        [recordKind, destinationKey]
+      );
+      const row = r.rows[0];
+      return row
+        ? {
+            decision: row.decision,
+            sourceHash: row.source_hash,
+            destinationHashAfter: row.destination_hash_after
+          }
+        : null;
+    },
+    async getPreservedArtifact(credentialId, kind, revision) {
+      const r = await client.query(
+        `select credential_id, artifact_kind, content, content_hash, origin, credential_revision
+           from public.credential_artifact_revisions
+          where credential_id = $1 and artifact_kind = $2 and credential_revision = $3`,
+        [credentialId, kind, revision]
+      );
+      return r.rows[0] ? mapArtifact(r.rows[0]) : null;
+    },
+    async reserveIdentifier(credentialId, sourceReference) {
+      const r = await client.query(
+        `insert into public.credential_identifier_reservations (credential_id, reason, source_reference)
+         values ($1, 'legacy_v1_unimportable', $2)
+         on conflict do nothing`,
+        [credentialId, sourceReference]
+      );
+      return r.rowCount ? 'created' : 'exists';
+    },
+    async isIdentifierReserved(credentialId) {
+      const r = await client.query(
+        'select 1 from public.credential_identifier_reservations where credential_id = $1',
+        [credentialId]
+      );
+      return r.rows.length > 0;
     },
     async getCredentialIdBySlug(slug) {
       const r = await client.query('select id from public.credentials where slug = $1', [slug]);
@@ -196,8 +244,10 @@ function txFor(client: Q): DestinationTx {
         `insert into public.credentials
            (id, slug, recipient_id, recipient_snapshot, template_id, template_version_id, template_snapshot,
             status, never_expires, issuance_source, verification_hash, issue_date, issued_at, public_path,
-            deleted_at, legacy_record)
-         values ($1, $2, $3, $4::jsonb, $5, $6, $7::jsonb, $8, $9, $10, $11, $12::date, $13, $14, $15, $16::jsonb)`,
+            deleted_at, legacy_record, expiration_kind, expires_on, expires_at, expiration_timezone,
+            expiration_source)
+         values ($1, $2, $3, $4::jsonb, $5, $6, $7::jsonb, $8, $9, $10, $11, $12::date, $13, $14, $15, $16::jsonb,
+                 $17, $18::date, $19::timestamptz, $20, 'legacy_v1')`,
         [
           row.id,
           row.slug,
@@ -214,7 +264,11 @@ function txFor(client: Q): DestinationTx {
           row.issuedAt,
           row.publicPath,
           row.deletedAt,
-          row.legacyRecord ? JSON.stringify(row.legacyRecord) : null
+          row.legacyRecord ? JSON.stringify(row.legacyRecord) : null,
+          row.expiration.kind,
+          row.expiration.expiresOn,
+          row.expiration.expiresAt,
+          row.expiration.timezone
         ]
       );
     },
@@ -226,15 +280,11 @@ function txFor(client: Q): DestinationTx {
     },
     async listArtifacts(credentialId) {
       const r = await client.query(
-        'select credential_id, artifact_kind, content, content_hash from public.credential_artifacts where credential_id = $1',
+        `select credential_id, artifact_kind, content, content_hash, origin, credential_revision
+           from public.credential_artifacts where credential_id = $1`,
         [credentialId]
       );
-      return r.rows.map((row): ArtifactRow => ({
-        credentialId: row.credential_id,
-        kind: row.artifact_kind,
-        content: row.content,
-        contentHash: row.content_hash
-      }));
+      return r.rows.map(mapArtifact);
     },
     async insertArtifact(row: ArtifactRow) {
       await client.query(
@@ -306,6 +356,7 @@ function mapVersion(row: Record<string, unknown>): VersionRow {
 }
 
 function mapCredential(row: Record<string, unknown>): CredentialRow {
+  const base = (row.base_expiration as Record<string, unknown> | null) ?? { kind: 'unresolved' };
   return {
     id: String(row.id),
     slug: String(row.slug),
@@ -315,14 +366,34 @@ function mapCredential(row: Record<string, unknown>): CredentialRow {
     templateVersionId: String(row.template_version_id),
     templateSnapshot: row.template_snapshot as JsonRecord,
     status: String(row.status),
-    neverExpires: Boolean(row.never_expires),
+    // Issue-time value: the column tracks the effective (possibly corrected) expiration.
+    neverExpires: base.kind === 'none',
     issuanceSource: (row.issuance_source as string | null) ?? null,
     verificationHash: (row.verification_hash as string | null) ?? null,
     issueDate: String(row.issue_date),
     issuedAt: String(row.issued_at),
     publicPath: String(row.public_path),
     deletedAt: (row.deleted_at as string | null) ?? null,
-    legacyRecord: (row.legacy_record as JsonRecord | null) ?? null
+    legacyRecord: (row.legacy_record as JsonRecord | null) ?? null,
+    expiration: {
+      kind: base.kind as CredentialExpiration['kind'],
+      expiresOn: (base.expiresOn as string | null) ?? null,
+      expiresAt: (base.expiresAt as string | null) ?? null,
+      timezone: (base.timezone as string | null) ?? null
+    },
+    rowVersion: Number(row.row_version),
+    currentRevision: Number(row.current_revision)
+  };
+}
+
+function mapArtifact(row: Record<string, unknown>): ArtifactRow {
+  return {
+    credentialId: String(row.credential_id),
+    kind: String(row.artifact_kind),
+    content: row.content as JsonRecord,
+    contentHash: (row.content_hash as string | null) ?? null,
+    origin: row.origin as ArtifactRow['origin'],
+    credentialRevision: Number(row.credential_revision)
   };
 }
 
@@ -414,6 +485,27 @@ export class PgStorageDestination implements MigrationDestination {
 
   transaction<T>(fn: (tx: DestinationTx) => Promise<T>) {
     return this.runIn('begin', fn);
+  }
+
+  /**
+   * One transaction exposing both the migration view (DestinationTx) and the
+   * raw client, for conflict resolution that must run credential-engine
+   * lifecycle/correction logic atomically with its audit rows.
+   */
+  async resolutionTransaction<T>(fn: (client: pg.PoolClient, tx: DestinationTx) => Promise<T>) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('begin');
+      await client.query("set local lock_timeout = '5s'");
+      const result = await fn(client, txFor(client));
+      await client.query('commit');
+      return result;
+    } catch (error) {
+      await client.query('rollback').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   read<T>(fn: (tx: DestinationTx) => Promise<T>) {
@@ -580,6 +672,9 @@ export class PgStorageDestination implements MigrationDestination {
     const archivePrefix = `zz-synthetic/${lower}`;
     const client = await this.pool.connect();
     let result: {
+      conflictResolutionsDeleted: number;
+      reservationsDeleted: number;
+      auditLogsDeleted: number;
       credentialsDeleted: number;
       recipientsDeleted: number;
       settingsDeleted: number;
@@ -599,6 +694,21 @@ export class PgStorageDestination implements MigrationDestination {
           'A run for this namespace is still running.'
         );
 
+      const resolutions = await client.query(
+        `delete from public.legacy_conflict_resolutions where synthetic_namespace = $1`,
+        [namespace]
+      );
+      const reservations = await client.query(
+        `delete from public.credential_identifier_reservations
+          where credential_id like $1 and reason = 'legacy_v1_unimportable'`,
+        [`${namespace}%`]
+      );
+      const audit = await client.query(
+        `delete from public.audit_logs
+          where (entity_type = 'credential' and entity_id like $1)
+             or metadata ->> 'syntheticRun' = $2`,
+        [`${namespace}%`, namespace]
+      );
       const creds = await client.query<{ id: string; recipient_id: string | null }>(
         `delete from public.credentials
           where id like $1 and template_id like 'zz-synthetic%' and legacy_record is not null
@@ -631,6 +741,9 @@ export class PgStorageDestination implements MigrationDestination {
       );
       await client.query('commit');
       result = {
+        conflictResolutionsDeleted: resolutions.rowCount ?? 0,
+        reservationsDeleted: reservations.rowCount ?? 0,
+        auditLogsDeleted: audit.rowCount ?? 0,
         credentialsDeleted: creds.rowCount ?? 0,
         recipientsDeleted: recipients.rowCount ?? 0,
         settingsDeleted: settings.rowCount ?? 0,

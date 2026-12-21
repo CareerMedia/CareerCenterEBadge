@@ -1,6 +1,6 @@
 # CSUN Career Center E-Badges
 
-> **V2 foundation (Phase 1)** lives alongside this legacy app. See [`engineering/README.md`](./engineering/README.md) for architecture, env isolation, and `npm run start:v2`. Legacy production entrypoint remains `npm start` → `server.js`.
+> **V2 (in development, Phase 5: core credential engine)** lives alongside this legacy app. See [`engineering/README.md`](./engineering/README.md) for architecture, env isolation, and `npm run start:v2`. Legacy production entrypoint remains `npm start` → `server.js`.
 
 This repo turns the original certificate generator into a fuller badge platform while keeping the same coordinate-based certificate workflow.
 

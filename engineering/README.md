@@ -16,5 +16,7 @@ This folder documents the V2 modular monolith. The legacy V1 application remains
 | [DATABASE.md](./DATABASE.md)                           | Phase 2 Supabase schema, RLS, storage, migrations           |
 | [AUTH.md](./AUTH.md)                                   | Phase 3 Auth sessions, staff lifecycle, email limits        |
 | [MIGRATION.md](./MIGRATION.md)                         | Phase 4 legacy data migration engine, coverage matrix       |
+| [CREDENTIAL_ENGINE.md](./CREDENTIAL_ENGINE.md)         | Phase 5 credential engine, API, owner-approved policies     |
+| [UI_UX_HANDOFF.md](./UI_UX_HANDOFF.md)                 | Phase 6 design input: V1 workflows, capabilities, gaps      |
 
-**Phase 4 status:** legacy V1 → V2 migration engine certified on synthetic data against staging. No production data has been exported or migrated. Credential issuance and public verification remain deferred.
+**Phase 5 status:** the core credential engine (issuance, lifecycle, corrections, expiration, verification, registry, conflict resolution) is implemented behind the authenticated staff API and certified on synthetic data against staging; the final review is complete and Phase 6 awaits owner approval of the certification report. No production data has been exported or migrated. There is no credential UI, public verification, or email yet.

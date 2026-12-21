@@ -1,6 +1,21 @@
 import type { MaterializedArchive } from './archives.js';
-import { compareLayout, diffCredential } from './apply.js';
+import {
+  blockedCredentialId,
+  compareArtifact,
+  compareLayout,
+  credentialRowFromPlan,
+  diffCredential
+} from './apply.js';
 import { hashCanonical, sha256Hex } from './canonical.js';
+import {
+  credentialDestinationHash,
+  credentialSourceHash,
+  isConflictResolved,
+  recipientDestinationHash,
+  recipientSourceHash,
+  templateDestinationHash,
+  valueHash
+} from './conflict-hashes.js';
 import type { DestinationTx, MigrationDestination } from './destination.js';
 import { reconstructV1Record } from './plan.js';
 import type { MigrationPlan, PlannedAsset } from './types.js';
@@ -35,6 +50,10 @@ export type ReconciliationReport = {
    * original V1 id, so an id mismatch surfaces as a missing credential.
    */
   credentialFieldMismatches: Record<string, number>;
+  /** Credentials whose differences are covered by an audited conflict resolution. */
+  resolvedConflicts: number;
+  /** Migrated artifacts superseded by a correction and preserved in revision history. */
+  supersededArtifacts: number;
   checks: Array<{ name: string; pass: boolean; detail: string }>;
   /** Safe references only (ids, hashes, object paths). */
   discrepancies: Array<{ category: string; key: string; code: string }>;
@@ -52,6 +71,7 @@ const CREDENTIAL_FIELDS_REPORTED = [
   'status',
   'deletedAt',
   'neverExpires',
+  'expiration',
   'issuanceSource',
   'verificationHash',
   'publicPath',
@@ -92,6 +112,8 @@ export async function reconcile(options: {
     cat(name).verified += 1;
   };
 
+  let resolvedConflicts = 0;
+  let supersededArtifacts = 0;
   const emailLeaks: string[] = [];
   const fieldMismatches: Record<string, number> = Object.fromEntries(
     CREDENTIAL_FIELDS_REPORTED.map((field) => [field, 0])
@@ -149,9 +171,21 @@ export async function reconcile(options: {
       const row = await tx.getTemplate(template.id);
       if (!row) miss('badge_templates', template.id);
       else if (
-        row.title !== template.title ||
-        row.status !== template.status ||
-        row.currentVersionId !== template.currentVersionId
+        (row.title !== template.title ||
+          row.status !== template.status ||
+          row.currentVersionId !== template.currentVersionId) &&
+        !(await isConflictResolved(
+          tx,
+          'template',
+          template.id,
+          valueHash({
+            id: template.id,
+            title: template.title,
+            status: template.status,
+            currentVersionId: template.currentVersionId
+          }),
+          templateDestinationHash(row)
+        ))
       ) {
         mismatch('badge_templates', template.id, 'template_mismatch');
       } else ok('badge_templates');
@@ -176,9 +210,16 @@ export async function reconcile(options: {
       const row = await tx.getRecipient(recipient.id);
       if (!row) miss('recipients', recipient.sourceKey);
       else if (
-        row.displayName !== recipient.displayName ||
-        row.emailOriginal !== recipient.emailOriginal ||
-        row.emailNormalized !== recipient.emailNormalized
+        (row.displayName !== recipient.displayName ||
+          row.emailOriginal !== recipient.emailOriginal ||
+          row.emailNormalized !== recipient.emailNormalized) &&
+        !(await isConflictResolved(
+          tx,
+          'recipient',
+          recipient.id,
+          recipientSourceHash(recipient),
+          recipientDestinationHash(row)
+        ))
       ) {
         mismatch('recipients', recipient.sourceKey, 'recipient_mismatch');
       } else ok('recipients');
@@ -193,24 +234,21 @@ export async function reconcile(options: {
       if (!row) {
         miss(name, credential.id);
       } else {
-        const diff = diffCredential(row, {
-          id: credential.id,
-          slug: credential.slug,
-          recipientId: credential.recipientId,
-          recipientSnapshot: credential.recipientSnapshot,
-          templateId: credential.templateId,
-          templateVersionId: credential.templateVersionId,
-          templateSnapshot: credential.templateSnapshot,
-          status: credential.status,
-          neverExpires: credential.neverExpires,
-          issuanceSource: credential.issuanceSource,
-          verificationHash: credential.verificationHash,
-          issueDate: credential.issueDate,
-          issuedAt: credential.issuedAt,
-          publicPath: credential.publicPath,
-          deletedAt: credential.deletedAt,
-          legacyRecord: credential.legacyRecord
-        });
+        const planned = credentialRowFromPlan(credential);
+        let diff = diffCredential(row, planned);
+        if (
+          diff.length &&
+          (await isConflictResolved(
+            tx,
+            'credential',
+            credential.id,
+            credentialSourceHash(planned),
+            credentialDestinationHash(row)
+          ))
+        ) {
+          resolvedConflicts += 1;
+          diff = [];
+        }
         const reconstructed = reconstructV1Record({
           recipientSnapshot: row.recipientSnapshot,
           templateSnapshot: row.templateSnapshot,
@@ -245,12 +283,12 @@ export async function reconcile(options: {
           ) {
             emailLeaks.push(key);
           }
-          if (
-            found.contentHash !== artifact.contentHash ||
-            !sameJson(found.content, artifact.content)
-          ) {
-            mismatch('credential_artifacts', key, 'artifact_mismatch');
-          } else ok('credential_artifacts');
+          const outcome = await compareArtifact(tx, credential.id, found, artifact);
+          if (outcome === 'conflict') mismatch('credential_artifacts', key, 'artifact_mismatch');
+          else {
+            if (outcome === 'superseded') supersededArtifacts += 1;
+            ok('credential_artifacts');
+          }
         }
       }
     }
@@ -259,9 +297,27 @@ export async function reconcile(options: {
       cat('app_settings').planned += 1;
       const row = await tx.getSetting(setting.key);
       if (!row) miss('app_settings', setting.key);
-      else if (!sameJson(row.value, setting.value))
+      else if (
+        !sameJson(row.value, setting.value) &&
+        !(await isConflictResolved(
+          tx,
+          'setting',
+          setting.key,
+          valueHash(setting.value),
+          valueHash(row.value)
+        ))
+      )
         mismatch('app_settings', setting.key, 'setting_mismatch');
       else ok('app_settings');
+    }
+
+    for (const entry of plan.blocked) {
+      const id = entry.kind === 'credential' ? blockedCredentialId(entry.sourceKey) : null;
+      if (!id) continue;
+      cat('identifier_reservations').planned += 1;
+      if ((await tx.isIdentifierReserved(id)) || (await tx.getCredential(id)))
+        ok('identifier_reservations');
+      else miss('identifier_reservations', id);
     }
 
     for (const archive of plan.archives) {
@@ -347,6 +403,8 @@ export async function reconcile(options: {
       blockedTemplates
     },
     credentialFieldMismatches: fieldMismatches,
+    resolvedConflicts,
+    supersededArtifacts,
     checks,
     discrepancies: discrepancies.slice(0, 500)
   };

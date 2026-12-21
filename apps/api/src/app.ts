@@ -9,6 +9,7 @@ import fs from 'node:fs';
 import { AppError, toApiErrorBody, type AppConfig } from '../../../shared/src/index.js';
 import { buildLoggerOptions } from './lib/logger-options.js';
 import { registerAuthRoutes } from './modules/auth/routes.js';
+import { registerCredentialRoutes } from './modules/credentials/routes.js';
 import { registerStaffRoutes } from './modules/staff/routes.js';
 import { registerErrorHandler, registerNotFoundHandler } from './plugins/error-handler.js';
 import { registerHealthRoutes } from './routes/health.js';
@@ -110,6 +111,7 @@ export async function buildApp(options: BuildAppOptions): Promise<FastifyInstanc
   await registerHealthRoutes(app, config);
   await registerAuthRoutes(app, config);
   await registerStaffRoutes(app, config);
+  await registerCredentialRoutes(app, config);
 
   app.post('/api/public/issue', async (request, reply) => {
     return reply.status(501).send({

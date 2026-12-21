@@ -11,7 +11,7 @@ export type ReadinessChecks = Record<string, ReadinessCheckResult>;
 
 /**
  * Phase 3 readiness: when Supabase is configured, database + storage must pass.
- * Credential platform APIs remain unimplemented (platformReady stays false).
+ * Phase 5 staff credential APIs exist but the platform is not cut over (platformReady stays false).
  */
 export async function evaluateReadiness(config: AppConfig): Promise<{
   ready: boolean;
@@ -59,7 +59,8 @@ export async function evaluateReadiness(config: AppConfig): Promise<{
     },
     credentialApis: {
       status: 'not_required',
-      detail: 'Credential platform APIs are not implemented in Phase 3.'
+      detail:
+        'Phase 5 staff-only credential engine APIs (/api/v1/credentials, recipients, verification) are registered behind active-staff auth and CSRF. Public issuance, verification, and artifact routes are not available. Readiness does not depend on them.'
     }
   };
 

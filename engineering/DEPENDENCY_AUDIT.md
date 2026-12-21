@@ -49,6 +49,16 @@ Unchanged (already current / not advisory-driving): `fastify@5.12.10`, `@fastify
 - Live SMTP delivery was **not** exercised (no emails sent). Remaining owner follow-up: optional Brevo SMTP send smoke in a controlled non-production setting when authorized.
 - Prior advisories closed by this upgrade include (non-exhaustive): GHSA-mm7p-fcc7-pg87, GHSA-c7w3-x93f-qmm8, GHSA-vvjj-xcjg-gr5g, GHSA-268h-hp4c-crq3, GHSA-wqvq-jvpq-h66f, GHSA-rcmh-qjqh-p98v, GHSA-p6gq-j5cr-w38f, GHSA-8m3c-c648-2xjj, GHSA-wmmp-3585-3rmp, GHSA-2x7j-588g-ccc2, GHSA-cc9r-2j5m-2m83, GHSA-6vj9-mwq6-2f5v, GHSA-8vvx-rff5-p5rq, GHSA-v53p-9fqp-m79j, GHSA-r7g4-qg5f-qqm2, GHSA-39m8-27wv-hr27, GHSA-8c8m-p3m8-cjg8, GHSA-m943-m63m-w62w, GHSA-85x2-q946-cp5h, GHSA-4ffr-jq9g-5ffx, GHSA-g73g-hqqh-jr95, GHSA-4g23-2xm8-66gc.
 
+## Phase 5 final review update
+
+A new advisory appeared during the Phase 5 final review: GHSA-wp8c-jm64-5g84 in `parse5`, reached only through the dev dependency `jsdom@26` used by web component tests (2 high in the full tree; the production audit was already 0).
+
+| Package       | Previous | New     | Notes                                                           |
+| ------------- | -------- | ------- | --------------------------------------------------------------- |
+| `jsdom` (dev) | ^26.0.0  | ^31.3.0 | Pulls a patched `parse5`; no test or source changes were needed |
+
+After the upgrade, `npm ci`, the full unit suite, build, and end-to-end tests passed under Node 22.24.0.
+
 ## Remaining advisories
 
 **None.** `npm audit` and `npm audit --omit=dev` both report `found 0 vulnerabilities`.

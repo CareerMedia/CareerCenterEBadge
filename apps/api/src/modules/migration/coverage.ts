@@ -30,9 +30,11 @@ export const COVERAGE_MATRIX: CoverageRow[] = [
     v1Source: 'data/deleted-badges.json (flat or {badge, deletedAt})',
     disposition: 'Direct',
     destination: "credentials status='identifier_reserved' + deleted_at; slug stays reserved",
-    status: 'Implemented',
-    phase: 'Phase 4; Phase 5 must keep ids/slugs reserved when generating new ids',
-    outstanding: 'Phase 5 id generator must read reserved ids from credentials (deleted included).'
+    status:
+      'Implemented; Phase 5 allocator skips every existing (incl. deleted) and reserved id; well-formed ids of blocked records go to credential_identifier_reservations',
+    phase: 'Phase 4; Phase 5 (allocator + reservations)',
+    outstanding:
+      'Slugs of blocked records are not separately reserved (V2 slugs always embed the unique id, so they cannot collide).'
   },
   {
     category: 'Recipient names and emails',
@@ -57,11 +59,13 @@ export const COVERAGE_MATRIX: CoverageRow[] = [
     v1Source:
       'neverExpires and any expiresAt/expirationDate/expiration/validUntil/expires key (current V1 code sets neverExpires=true at issuance; production records not inspected)',
     disposition: 'Direct',
-    destination: 'never_expires; any expiration value kept verbatim in legacy_record',
-    status: 'Preserved; expiring records flagged, contradictory/malformed values blocked',
-    phase: 'Phase 4 (preserve); Phase 5 (mandatory first-class expiration)',
+    destination:
+      'expiration_kind / expires_on / expires_at / expiration_timezone (expiration_source legacy_v1); never_expires kept consistent; original value verbatim in legacy_record',
+    status:
+      'Typed: date-only values valid through end of day in America/Los_Angeles; zoned timestamps exclusive; naive timestamps, contradictory, missing, malformed, and before-issue values blocked; typed records flagged expiring_credential_typed for review',
+    phase: 'Phase 4 (preserve); Phase 5 (typed, drives computed validity)',
     outstanding:
-      'Phase 5 must add typed expiration fields/constraints, make migrated values drive validity, define contradictory/malformed handling, and test boundaries and timezones. Production values unverified until an authorized snapshot.'
+      'Production expiration values and patterns are unknown until an authorized snapshot is reviewed; the owner must confirm the organization timezone before real import.'
   },
   {
     category: 'Credential status',
@@ -71,7 +75,7 @@ export const COVERAGE_MATRIX: CoverageRow[] = [
     status: 'Implemented; unknown values blocked for owner review',
     phase: 'Phase 4; Phase 5 (conflict resolution); Phase 16 (final reconciliation)',
     outstanding:
-      'Revocations/restorations made in V1 after import surface as conflicts; Phase 5 must provide controlled, audited resolution.'
+      'Implemented in Phase 5: V1/V2 lifecycle differences surface as conflicts resolved through the guarded, audited `conflicts` / `resolve-conflicts` CLI (synthetic only until an authorized snapshot).'
   },
   {
     category: 'Verification hash',
@@ -235,8 +239,10 @@ export const COVERAGE_MATRIX: CoverageRow[] = [
     disposition: 'Direct',
     destination: 'app_settings legacy_v1_site_config (nested secrets redacted)',
     status: 'Implemented (synthetic regression test)',
-    phase: 'Phase 5 (credentialPrefix), Phase 6/12 (branding and public content)',
-    outstanding: 'Owning phases must read these values instead of re-entering them.'
+    phase:
+      'Phase 5 (credential_engine_settings via activate-legacy), Phase 6/12 (branding and public content)',
+    outstanding:
+      'Credential engine settings are activated from this value by an audited staff action; owning phases must read these values instead of re-entering them.'
   },
   {
     category: 'Email sender settings (non-secret)',

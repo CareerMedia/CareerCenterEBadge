@@ -13,6 +13,13 @@ import {
   sha256Hex,
   v1PrettyJson
 } from './canonical.js';
+import {
+  DEFAULT_ORGANIZATION_TIMEZONE,
+  LEGACY_EXPIRY_KEYS,
+  NEVER_EXPIRES,
+  typeLegacyExpiration,
+  type CredentialExpiration
+} from '../credentials/expiration.js';
 import type { LoadedSource } from './source.js';
 import {
   ENGINE_VERSION,
@@ -85,7 +92,12 @@ export const SLUG_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 export const TEMPLATE_ID_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const EXPIRY_KEYS = ['expiresAt', 'expirationDate', 'expiration', 'validUntil', 'expires'];
+/**
+ * Timezone used to type V1 date-only expiration values. V1 never recorded a
+ * timezone; Render runs UTC but the Career Center operates in Pacific time, and
+ * the value is recorded per credential (`expiration_timezone`).
+ */
+export const MIGRATION_EXPIRATION_TIMEZONE = DEFAULT_ORGANIZATION_TIMEZONE;
 
 const SOURCE_MAP: Record<string, 'admin' | 'public' | 'bulk'> = {
   admin: 'admin',
@@ -111,6 +123,7 @@ type CandidateRecord = {
   wrapper: JsonRecord | null;
   deletedAtRaw: unknown;
   errors: string[];
+  expiration?: CredentialExpiration;
 };
 
 function isValidIsoDate(value: unknown): value is string {
@@ -357,19 +370,13 @@ export function buildMigrationPlan(source: LoadedSource, options: PlanOptions): 
     if (status !== 'valid' && status !== 'revoked' && status !== 'invalid') {
       c.errors.push(status == null ? 'status_missing' : 'status_unsupported');
     }
-    const expiryKeys = EXPIRY_KEYS.filter((key) => key in r);
-    if (r.neverExpires != null && typeof r.neverExpires !== 'boolean') {
-      c.errors.push('expiration_value_unsupported');
-    } else if (r.neverExpires === true && expiryKeys.length) {
-      c.errors.push('expiration_semantics_conflicting');
-    } else if (
-      expiryKeys.some(
-        (key) =>
-          r[key] != null && r[key] !== '' && !parseTimestamp(r[key]) && !isValidIsoDate(r[key])
-      )
-    ) {
-      c.errors.push('expiration_date_invalid');
-    }
+    const expiration = typeLegacyExpiration(
+      r,
+      isValidIsoDate(r.issueDateISO) ? r.issueDateISO : '0001-01-01',
+      MIGRATION_EXPIRATION_TIMEZONE
+    );
+    if (!expiration.ok) c.errors.push(expiration.code);
+    else c.expiration = expiration.expiration;
     const templateId = typeof r.badgeTemplateId === 'string' ? r.badgeTemplateId.trim() : '';
     if (r.badgeTemplateId != null && typeof r.badgeTemplateId !== 'string') {
       c.errors.push('credential_template_id_unsupported');
@@ -385,16 +392,18 @@ export function buildMigrationPlan(source: LoadedSource, options: PlanOptions): 
     }
 
     if (!c.errors.length) {
-      if (r.neverExpires === false || EXPIRY_KEYS.some((key) => key in r)) {
+      if (c.expiration && c.expiration.kind !== 'none') {
         issues.push({
-          code: 'expiring_credential_preserved',
+          code: 'expiring_credential_typed',
           severity: 'review',
           subject,
           detail:
-            'Credential expires (never_expires=false). V2 has no expiration-date column yet; the original expiration value is preserved verbatim in legacy_record for the Phase 5 credential engine.'
+            c.expiration.kind === 'date'
+              ? `Credential expires: date-only value typed as expiration_kind=date, valid through the end of that day in ${MIGRATION_EXPIRATION_TIMEZONE}. The original value is preserved verbatim in legacy_record.`
+              : 'Credential expires: zoned timestamp typed as expiration_kind=timestamp (exclusive instant). The original value is preserved verbatim in legacy_record.'
         });
       }
-      if (r.neverExpires === undefined && !EXPIRY_KEYS.some((key) => key in r)) {
+      if (r.neverExpires === undefined && !LEGACY_EXPIRY_KEYS.some((key) => key in r)) {
         issues.push({
           code: 'never_expires_absent',
           severity: 'info',
@@ -793,7 +802,8 @@ export function buildMigrationPlan(source: LoadedSource, options: PlanOptions): 
           c.collection === 'deleted'
             ? 'identifier_reserved'
             : (r.status as 'valid' | 'revoked' | 'invalid'),
-        neverExpires: r.neverExpires !== false && !EXPIRY_KEYS.some((key) => key in r),
+        neverExpires: (c.expiration ?? NEVER_EXPIRES).kind === 'none',
+        expiration: { ...(c.expiration ?? NEVER_EXPIRES) },
         issuanceSource: sourceValue,
         verificationHash:
           typeof r.verificationHash === 'string' && /^[a-f0-9]{64}$/.test(r.verificationHash)

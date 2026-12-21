@@ -50,18 +50,32 @@ describe('credential transformation', () => {
     }
   });
 
-  it('keeps expiration semantics: V1 records never expire; expiring records are preserved and flagged', async () => {
+  it('types expiration: V1 records never expire; expiring records are typed, preserved and flagged', async () => {
     const { byId, plan } = await fixture();
     const expiring = byId('ZZPLAN-2025-0007');
     expect(expiring.neverExpires).toBe(false);
     expect(expiring.legacyRecord.expiresAt).toBe('2027-06-30');
+    expect(expiring.expiration).toEqual({
+      kind: 'date',
+      expiresOn: '2027-06-30',
+      // End of 2027-06-30 in America/Los_Angeles (PDT, UTC-7) is 07:00Z on July 1.
+      expiresAt: '2027-07-01T07:00:00.000Z',
+      timezone: 'America/Los_Angeles'
+    });
     expect(plan.issues).toContainEqual(
       expect.objectContaining({
-        code: 'expiring_credential_preserved',
+        code: 'expiring_credential_typed',
+        severity: 'review',
         subject: 'credential:ZZPLAN-2025-0007'
       })
     );
     expect(byId('ZZPLAN-2025-0001').neverExpires).toBe(true);
+    expect(byId('ZZPLAN-2025-0001').expiration).toEqual({
+      kind: 'none',
+      expiresOn: null,
+      expiresAt: null,
+      timezone: null
+    });
     expect(byId('ZZPLAN-2025-0008').neverExpires).toBe(true);
     expect(plan.blocked).toContainEqual(
       expect.objectContaining({ codes: ['expiration_semantics_conflicting'] })

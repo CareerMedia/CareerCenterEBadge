@@ -1,4 +1,6 @@
-export const ENGINE_VERSION = 'legacy-v1-migration/1.0.0';
+import type { CredentialExpiration } from '../credentials/expiration.js';
+
+export const ENGINE_VERSION = 'legacy-v1-migration/1.1.0';
 
 export type IssueSeverity = 'blocking' | 'review' | 'info';
 
@@ -90,6 +92,8 @@ export type PlannedCredential = {
   templateSnapshot: JsonRecord;
   status: 'valid' | 'revoked' | 'invalid' | 'identifier_reserved';
   neverExpires: boolean;
+  /** Typed expiration (Phase 5). `neverExpires` is derived: kind === 'none'. */
+  expiration: CredentialExpiration;
   issuanceSource: 'admin' | 'public' | 'bulk' | null;
   verificationHash: string | null;
   issueDate: string;

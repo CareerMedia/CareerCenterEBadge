@@ -1,7 +1,7 @@
 import type { AppConfig } from '../../../../../shared/src/index.js';
 import { AppError } from '../../../../../shared/src/index.js';
 import { createServiceSupabaseClient } from '../../infra/supabase/clients.js';
-import { createPgPool } from '../../infra/supabase/pool.js';
+import { requireSharedPgPool } from '../../infra/supabase/pool.js';
 
 export type StaffStatus = 'invited' | 'active' | 'disabled';
 
@@ -33,19 +33,15 @@ export async function loadStaffProfileById(
   config: AppConfig,
   userId: string
 ): Promise<StaffProfileRecord | null> {
-  const pool = createPgPool({ config, ephemeral: true, max: 1 });
-  try {
-    const result = await pool.query<StaffProfileRecord>(
-      `select id, email, display_name, status, is_active, invited_at, invited_by,
-              activated_at, disabled_at, last_sign_in_at, created_at, updated_at
-       from public.staff_profiles
-       where id = $1`,
-      [userId]
-    );
-    return result.rows[0] ?? null;
-  } finally {
-    await pool.end().catch(() => undefined);
-  }
+  const pool = requireSharedPgPool(config);
+  const result = await pool.query<StaffProfileRecord>(
+    `select id, email, display_name, status, is_active, invited_at, invited_by,
+            activated_at, disabled_at, last_sign_in_at, created_at, updated_at
+     from public.staff_profiles
+     where id = $1`,
+    [userId]
+  );
+  return result.rows[0] ?? null;
 }
 
 export function toStaffActor(profile: StaffProfileRecord): StaffActor {
@@ -96,13 +92,9 @@ export async function touchLastSignIn(config: AppConfig, staffId: string): Promi
 }
 
 export async function countActiveStaff(config: AppConfig): Promise<number> {
-  const pool = createPgPool({ config, ephemeral: true, max: 1 });
-  try {
-    const result = await pool.query<{ count: string }>(
-      `select count(*)::text as count from public.staff_profiles where status = 'active'`
-    );
-    return Number(result.rows[0]?.count ?? 0);
-  } finally {
-    await pool.end().catch(() => undefined);
-  }
+  const pool = requireSharedPgPool(config);
+  const result = await pool.query<{ count: string }>(
+    `select count(*)::text as count from public.staff_profiles where status = 'active'`
+  );
+  return Number(result.rows[0]?.count ?? 0);
 }

@@ -142,29 +142,39 @@ async function main() {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
 
-  // Repo-side static check: V2 must not import legacy sync/mail modules.
+  // Repo-side static check: V2 must not import legacy sync/mail modules or the
+  // V1 server. Matches module specifiers (static, dynamic, and require), so
+  // documentation strings that merely name a V1 file are not flagged.
   const v2Sources = [
     path.join(root, 'apps/api/src'),
     path.join(root, 'shared/src'),
     path.join(root, 'apps/web/src')
   ];
+  const specifier =
+    /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*|^\s*import\s+)['"`]([^'"`]+)['"`]/gm;
+  const legacyTargets = new Set(
+    ['server', 'lib/github-sync', 'lib/brevo-mailer'].map((name) => path.join(root, name))
+  );
+  const importFailuresBefore = failures.length;
   for (const dir of v2Sources) {
     const files = fs
       .readdirSync(dir, { recursive: true })
-      .filter((f) => /\.(ts|tsx|js)$/.test(String(f)));
+      .filter((f) => /\.(ts|tsx|js|mjs|cjs)$/.test(String(f)));
     for (const file of files) {
-      const content = fs.readFileSync(path.join(dir, String(file)), 'utf8');
-      if (
-        content.includes('lib/github-sync') ||
-        content.includes('lib/brevo-mailer') ||
-        content.includes("from '../../../server") ||
-        content.includes('require("./server')
-      ) {
-        failures.push(`V2 imports legacy module via ${dir}/${file}`);
+      const filePath = path.join(dir, String(file));
+      const content = fs.readFileSync(filePath, 'utf8');
+      for (const match of content.matchAll(specifier)) {
+        if (!match[1].startsWith('.')) continue;
+        const target = path.resolve(path.dirname(filePath), match[1]).replace(/\.(c|m)?js$/, '');
+        if (legacyTargets.has(target)) {
+          failures.push(`V2 imports legacy module ${match[1]} in ${filePath}`);
+        }
       }
     }
   }
-  console.log('PASS  V2 sources do not import legacy sync/email/server');
+  if (failures.length === importFailuresBefore) {
+    console.log('PASS  V2 sources do not import legacy sync/email/server');
+  }
 
   if (failures.length) {
     console.error('V1 regression failures:\n' + failures.map((f) => `- ${f}`).join('\n'));

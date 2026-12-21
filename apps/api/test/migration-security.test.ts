@@ -265,12 +265,26 @@ describe('no side channels', () => {
 
   it('keeps legacy_record and recipient data out of every route and the web client', () => {
     const roots = ['apps/api/src', 'apps/web/src', 'shared/src'].map((d) => path.join(repoRoot, d));
+    // Phase 5: the staff-only credential engine reads these columns through its
+    // repository and maps them into explicit views; its routes never touch them.
+    const credentialEngineReaders = new Set(
+      [
+        'issuance.ts',
+        'lifecycle.ts',
+        'records.ts',
+        'registry.ts',
+        'repository.ts',
+        'verification.ts',
+        'views.ts'
+      ].map((f) => path.join(repoRoot, 'apps/api/src/modules/credentials', f))
+    );
     const offenders: string[] = [];
     for (const root of roots) {
       for (const rel of fs.readdirSync(root, { recursive: true }).map(String)) {
         if (!/\.(ts|tsx)$/.test(rel)) continue;
         const file = path.join(root, rel);
         if (file.startsWith(moduleDir + path.sep)) continue;
+        if (credentialEngineReaders.has(file)) continue;
         // Generated database row types describe columns; they open no data path.
         if (file.endsWith(path.join('infra', 'supabase', 'types.ts'))) continue;
         const text = fs.readFileSync(file, 'utf8');

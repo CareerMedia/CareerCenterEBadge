@@ -10,6 +10,7 @@ import {
   createServiceSupabaseClient
 } from '../src/infra/supabase/index.js';
 import { buildApp } from '../src/app.js';
+import { closeSharedPgPool } from '../src/infra/supabase/pool.js';
 
 if (process.env.V2_STAGING_INTEGRATION !== '1' || process.env.V2_AUTH_STAGING !== '1') {
   throw new Error('auth.staging.test.ts must run via npm run test:auth-staging');
@@ -115,6 +116,7 @@ describe('Hosted staging Auth identity classes', () => {
       await admin.from('staff_profiles').delete().eq('id', user.id);
       await admin.auth.admin.deleteUser(user.id);
     }
+    await closeSharedPgPool();
   }, 120_000);
 
   async function signIn(email: string) {

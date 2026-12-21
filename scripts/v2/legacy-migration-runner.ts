@@ -1,11 +1,13 @@
 /**
- * Phase 4 legacy V1 → V2 migration CLI. Invoked via scripts/v2/legacy-migration.mjs.
+ * Legacy V1 → V2 migration CLI (Phases 4-5). Invoked via scripts/v2/legacy-migration.mjs.
  *
  * Offline (no network): fixture, inventory, validate, plan.
- * Hosted (staging only, --confirm-target required): dry-run, apply, resume, verify, cleanup-synthetic.
+ * Hosted (staging only, --confirm-target required): dry-run, apply, resume, verify, cleanup-synthetic,
+ * conflicts, resolve-conflicts.
  *
  * Never prints secrets, connection strings, recipient names, or emails.
  */
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import process from 'node:process';
@@ -14,6 +16,13 @@ import {
   applyMigrationPlan,
   globalBlockingIssues
 } from '../../apps/api/src/modules/migration/apply.js';
+import {
+  applyResolutionPlan,
+  assessCutoverReadiness,
+  buildResolutionTemplate,
+  reviewConflicts,
+  summarizeReview
+} from '../../apps/api/src/modules/migration/conflicts.js';
 import {
   MigrationError,
   sanitizeMigrationMessage
@@ -88,7 +97,7 @@ const required = (args: Args, name: string): string => {
   return v;
 };
 
-const HELP = `Legacy V1 → V2 migration (Phase 4)
+const HELP = `Legacy V1 → V2 migration (Phases 4-5)
 
 Offline commands (read the snapshot only):
   fixture   --out <dir> --namespace ZZ<ID>           Write a synthetic V1 snapshot
@@ -102,9 +111,16 @@ Hosted commands (authoritative staging only; require --confirm-target <staging-r
   resume    (same flags as apply; continues an interrupted run)
   verify    --snapshot <dir> --source <label> [--namespace ...]
   cleanup-synthetic --namespace ZZ<ID>
+  conflicts --snapshot <dir> --source <label> [--namespace ...]
+            Read-only conflict review; writes a private review, a resolution-plan template
+            (every decision starts undecided and unconfirmed), and cutover readiness
+            (any unresolved conflict blocks cutover).
+  resolve-conflicts --snapshot <dir> --source synthetic --namespace ZZ<ID> --expect-plan-hash <hash>
+            --resolution <file> --staff-id <active staff uuid> --confirm
+            Applies reviewed decisions atomically; stale plans are rejected. Synthetic only (Phase 5).
 
 Common: --out <dir> (reports; default .migration-work/reports/<timestamp>-<command>)
-<label> is "synthetic" or "authorized_snapshot". Applying an authorized snapshot is disabled in Phase 4.`;
+<label> is "synthetic" or "authorized_snapshot". Applying an authorized snapshot is disabled until the Phase 16 production migration is authorized.`;
 
 function reportDir(args: Args, command: string): string {
   const explicit = str(args, 'out');
@@ -243,10 +259,108 @@ async function main(): Promise<number> {
     return globalBlockers.length === 0 ? 0 : 3;
   }
 
-  const hosted = ['dry-run', 'apply', 'resume', 'verify', 'cleanup-synthetic'];
+  const hosted = [
+    'dry-run',
+    'apply',
+    'resume',
+    'verify',
+    'cleanup-synthetic',
+    'conflicts',
+    'resolve-conflicts'
+  ];
   if (!hosted.includes(command)) {
     console.error(HELP);
     return 2;
+  }
+
+  if (command === 'conflicts' || command === 'resolve-conflicts') {
+    const resolving = command === 'resolve-conflicts';
+    const { sourceLabel } = sourceOptions(args);
+    if (resolving && sourceLabel !== 'synthetic') {
+      throw new MigrationError(
+        'resolution_requires_synthetic',
+        'Conflict resolution is limited to synthetic namespaces in Phase 5.'
+      );
+    }
+    const target = verifyMigrationTarget({
+      env: process.env,
+      confirmTarget: str(args, 'confirm-target'),
+      intent: resolving ? 'write' : 'read',
+      sourceLabel
+    });
+    const expectedPlanHash = resolving
+      ? required(args, 'expect-plan-hash')
+      : str(args, 'expect-plan-hash');
+    const prepared = await prepare(args, expectedPlanHash ? { expectedPlanHash } : {});
+    const dir = reportDir(args, command);
+    const destination = openVerifiedDestination(target);
+    try {
+      if (!resolving) {
+        const review = await reviewConflicts(prepared.plan, destination);
+        writeJson(dir, 'conflict-review.private.json', review, prepared, true);
+        writeJson(
+          dir,
+          'resolution-plan.template.private.json',
+          buildResolutionTemplate(review),
+          prepared,
+          true
+        );
+        const cutover = assessCutoverReadiness(review);
+        writeJson(dir, 'cutover-readiness.json', cutover, prepared);
+        print({
+          ok: true,
+          ...summarizeReview(review),
+          cutover: {
+            ready: cutover.ready,
+            blockingConflicts: cutover.blockingConflicts,
+            byKind: cutover.byKind
+          },
+          reports: path.relative(root, dir)
+        });
+        return 0;
+      }
+      if (!args.flags.has('confirm')) {
+        throw new MigrationError(
+          'cli_confirmation_required',
+          '--confirm is required to apply decisions.'
+        );
+      }
+      const staffId = required(args, 'staff-id');
+      if (!/^[0-9a-f-]{36}$/i.test(staffId)) {
+        throw new MigrationError('cli_argument_invalid', '--staff-id must be a staff uuid.');
+      }
+      const resolution = JSON.parse(
+        fs.readFileSync(path.resolve(required(args, 'resolution')), 'utf8')
+      );
+      const result = await applyResolutionPlan({
+        plan: prepared.plan,
+        resolution,
+        destination,
+        actorStaffId: staffId,
+        requestId: `cli-${randomUUID()}`
+      });
+      const report = await reconcile({
+        plan: prepared.plan,
+        archives: prepared.archives,
+        destination,
+        mode: 'verify'
+      });
+      writeJson(dir, 'resolve-conflicts-result.json', result, prepared);
+      writeJson(dir, 'resolve-conflicts-reconciliation.json', report, prepared);
+      print({
+        ok: true,
+        resolutionPlanHash: result.resolutionPlanHash,
+        applied: result.applied,
+        summary: result.summary,
+        unresolved: result.unresolved,
+        reconciliation: report.status,
+        resolvedConflicts: report.resolvedConflicts,
+        reports: path.relative(root, dir)
+      });
+      return 0;
+    } finally {
+      await destination.close();
+    }
   }
 
   if (command === 'cleanup-synthetic') {

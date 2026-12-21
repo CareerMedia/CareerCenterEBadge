@@ -1,7 +1,17 @@
 import { randomUUID } from 'node:crypto';
 import type { MaterializedArchive } from './archives.js';
 import { hashCanonical, sha256Hex } from './canonical.js';
+import {
+  credentialDestinationHash,
+  credentialSourceHash,
+  isConflictResolved,
+  recipientDestinationHash,
+  recipientSourceHash,
+  templateDestinationHash,
+  valueHash
+} from './conflict-hashes.js';
 import type {
+  ArtifactRow,
   CredentialRow,
   DestinationTx,
   MigrationDestination,
@@ -15,8 +25,10 @@ import {
   MigrationError,
   sanitizeMigrationMessage
 } from './errors.js';
+import { CREDENTIAL_ID_PATTERN } from './plan.js';
 import type {
   MigrationPlan,
+  PlannedArtifact,
   PlannedAsset,
   PlannedCredential,
   PlannedLayout,
@@ -78,7 +90,7 @@ export function globalBlockingIssues(plan: MigrationPlan) {
 
 const sameJson = (a: unknown, b: unknown) => hashCanonical(a ?? null) === hashCanonical(b ?? null);
 
-function credentialRowFromPlan(c: PlannedCredential): CredentialRow {
+export function credentialRowFromPlan(c: PlannedCredential): CredentialRow {
   return {
     id: c.id,
     slug: c.slug,
@@ -95,8 +107,15 @@ function credentialRowFromPlan(c: PlannedCredential): CredentialRow {
     issuedAt: c.issuedAt,
     publicPath: c.publicPath,
     deletedAt: c.deletedAt,
-    legacyRecord: c.legacyRecord
+    legacyRecord: c.legacyRecord,
+    expiration: c.expiration
   };
+}
+
+/** V1 identifier carried by a blocked credential source key (`badges:3:ID` / `deleted:0:ID`). */
+export function blockedCredentialId(sourceKey: string): string | null {
+  const match = /^(?:badges|deleted):\d+:(.+)$/.exec(sourceKey);
+  return match && CREDENTIAL_ID_PATTERN.test(match[1]!) ? match[1]! : null;
 }
 
 const IMMUTABLE_CREDENTIAL_FIELDS: Array<keyof CredentialRow> = [
@@ -107,6 +126,7 @@ const IMMUTABLE_CREDENTIAL_FIELDS: Array<keyof CredentialRow> = [
   'templateVersionId',
   'templateSnapshot',
   'neverExpires',
+  'expiration',
   'issuanceSource',
   'verificationHash',
   'issueDate',
@@ -141,6 +161,27 @@ export function compareLayout(
     sameJson(existing.config, planned.config) &&
     existing.backgroundAssetId === planned.backgroundAssetId
   );
+}
+
+/**
+ * Compares a planned (migrated) artifact with the destination. After an
+ * audited correction the live artifact is regenerated, and the migrated
+ * original must survive unchanged in credential_artifact_revisions.
+ */
+export async function compareArtifact(
+  tx: DestinationTx,
+  credentialId: string,
+  found: ArtifactRow,
+  artifact: PlannedArtifact
+): Promise<'same' | 'superseded' | 'conflict'> {
+  const matches = (row: ArtifactRow) =>
+    row.contentHash === artifact.contentHash && sameJson(row.content, artifact.content);
+  if (matches(found) && (found.credentialRevision ?? 0) === 0) return 'same';
+  if ((found.credentialRevision ?? 0) > 0) {
+    const original = await tx.getPreservedArtifact(credentialId, artifact.kind, 0);
+    return original && matches(original) ? 'superseded' : 'conflict';
+  }
+  return 'conflict';
 }
 
 function emptyOutcomes(): Record<RecordOutcome, number> {
@@ -453,6 +494,23 @@ export async function applyMigrationPlan(options: ApplyOptions): Promise<ApplyRe
                 key: recipient.id
               });
             } else if (
+              (existingRecipient.displayName !== recipient.displayName ||
+                existingRecipient.emailOriginal !== recipient.emailOriginal ||
+                existingRecipient.emailNormalized !== recipient.emailNormalized) &&
+              (await isConflictResolved(
+                tx,
+                'recipient',
+                recipient.id,
+                recipientSourceHash(recipient),
+                recipientDestinationHash(existingRecipient)
+              ))
+            ) {
+              await record(tx, 'recipient', recipient.sourceKey, 'already_present', {
+                table: 'recipients',
+                key: recipient.id,
+                detail: 'conflict_resolved'
+              });
+            } else if (
               existingRecipient.displayName !== recipient.displayName ||
               existingRecipient.emailOriginal !== recipient.emailOriginal ||
               existingRecipient.emailNormalized !== recipient.emailNormalized
@@ -494,6 +552,20 @@ export async function applyMigrationPlan(options: ApplyOptions): Promise<ApplyRe
             await record(tx, `blocked_${entry.kind}`, entry.sourceKey, 'blocked', {
               detail: entry.codes.join('+').slice(0, 120)
             });
+            // A V1 identifier that cannot be imported must still never be reallocated.
+            const id = entry.kind === 'credential' ? blockedCredentialId(entry.sourceKey) : null;
+            if (!id || (await tx.getCredential(id))) continue;
+            const reserved = await tx.reserveIdentifier(id, entry.sourceKey);
+            await record(
+              tx,
+              'identifier_reservation',
+              `reservation:${id}`,
+              reserved === 'created' ? 'created' : 'already_present',
+              {
+                table: 'credential_identifier_reservations',
+                key: id
+              }
+            );
           }
         });
       }
@@ -509,6 +581,23 @@ export async function applyMigrationPlan(options: ApplyOptions): Promise<ApplyRe
             await record(tx, 'setting', key, 'already_present', {
               table: 'app_settings',
               key: setting.key
+            });
+            return;
+          }
+          if (
+            existing &&
+            (await isConflictResolved(
+              tx,
+              'setting',
+              setting.key,
+              valueHash(setting.value),
+              valueHash(existing.value)
+            ))
+          ) {
+            await record(tx, 'setting', key, 'already_present', {
+              table: 'app_settings',
+              key: setting.key,
+              detail: 'conflict_resolved'
             });
             return;
           }
@@ -689,6 +778,23 @@ export async function applyMigrationPlan(options: ApplyOptions): Promise<ApplyRe
       });
       return;
     }
+    if (
+      !versionConflict &&
+      (await isConflictResolved(
+        tx,
+        'template',
+        template.id,
+        valueHash(desired),
+        templateDestinationHash(existing)
+      ))
+    ) {
+      await record(tx, 'template', key, 'already_present', {
+        table: 'badge_templates',
+        key: template.id,
+        detail: 'conflict_resolved'
+      });
+      return;
+    }
     if (!legacyOwned || versionConflict) {
       await record(tx, 'template', key, 'blocked', {
         table: 'badge_templates',
@@ -729,6 +835,21 @@ export async function applyMigrationPlan(options: ApplyOptions): Promise<ApplyRe
           hash: credential.sourceHash,
           detail: 'deleted_in_v1_since_previous_run'
         });
+      } else if (
+        await isConflictResolved(
+          tx,
+          'credential',
+          credential.id,
+          credentialSourceHash(planned),
+          credentialDestinationHash(existing)
+        )
+      ) {
+        await record(tx, 'credential', key, 'already_present', {
+          table: 'credentials',
+          key: credential.id,
+          hash: credential.sourceHash,
+          detail: 'conflict_resolved'
+        });
       } else {
         await record(tx, 'credential', key, 'blocked', {
           table: 'credentials',
@@ -763,13 +884,17 @@ export async function applyMigrationPlan(options: ApplyOptions): Promise<ApplyRe
       const akey = `artifact:${credential.id}:${artifact.kind}`;
       const found = existingArtifacts.find((a) => a.kind === artifact.kind);
       if (found) {
-        const same =
-          found.contentHash === artifact.contentHash && sameJson(found.content, artifact.content);
-        await record(tx, 'artifact', akey, same ? 'already_present' : 'blocked', {
+        const outcome = await compareArtifact(tx, credential.id, found, artifact);
+        await record(tx, 'artifact', akey, outcome === 'conflict' ? 'blocked' : 'already_present', {
           table: 'credential_artifacts',
           key: `${credential.id}/${artifact.kind}`,
           hash: artifact.contentHash,
-          detail: same ? null : 'artifact_conflict'
+          detail:
+            outcome === 'conflict'
+              ? 'artifact_conflict'
+              : outcome === 'superseded'
+                ? 'artifact_superseded_by_correction'
+                : null
         });
         continue;
       }

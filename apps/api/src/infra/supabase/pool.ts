@@ -101,6 +101,18 @@ export function getSharedPgPool(config: AppConfig): PgPool | null {
   return sharedPool;
 }
 
+/** The process-wide, identity-guarded pool; short queries share it instead of opening per-request connections. */
+export function requireSharedPgPool(config: AppConfig): PgPool {
+  const pool = getSharedPgPool(config);
+  if (!pool) {
+    throw new SupabaseInfraError(
+      'db_url_missing',
+      'DATABASE_URL is required to create a PostgreSQL pool.'
+    );
+  }
+  return pool;
+}
+
 export async function withTransaction<T>(
   pool: PgPool,
   fn: (client: pg.PoolClient) => Promise<T>

@@ -1,5 +1,6 @@
 import { hashCanonical, sha256Hex } from './canonical.js';
 import { MigrationError } from './errors.js';
+import type { CredentialExpiration } from '../credentials/expiration.js';
 import type { AssetBucketName, JsonRecord } from './types.js';
 
 export type RunStatus =
@@ -74,6 +75,8 @@ export type RecipientRow = {
   displayName: string;
   emailOriginal: string | null;
   emailNormalized: string | null;
+  /** Destination-only optimistic concurrency token (absent on planned rows). */
+  rowVersion?: number;
 };
 
 export type CredentialRow = {
@@ -93,6 +96,15 @@ export type CredentialRow = {
   publicPath: string;
   deletedAt: string | null;
   legacyRecord: JsonRecord | null;
+  /**
+   * Issue-time (revision 0) typed expiration. Corrections change the effective
+   * expiration columns, so destinations read this from the first revision's
+   * previous_state when the credential has been corrected.
+   */
+  expiration: CredentialExpiration;
+  /** Destination-only state (absent on planned rows). */
+  rowVersion?: number;
+  currentRevision?: number;
 };
 
 export type ArtifactRow = {
@@ -100,6 +112,14 @@ export type ArtifactRow = {
   kind: string;
   content: JsonRecord;
   contentHash: string | null;
+  origin?: 'legacy_v1' | 'v2_generated';
+  credentialRevision?: number;
+};
+
+export type ConflictResolutionRef = {
+  decision: 'accept_source' | 'keep_destination';
+  sourceHash: string;
+  destinationHashAfter: string;
 };
 
 export interface DestinationTx {
@@ -130,6 +150,20 @@ export interface DestinationTx {
     destinationKey: string,
     sourceHash: string
   ): Promise<boolean>;
+  /** Latest audited conflict resolution for a destination row, if any. */
+  getConflictResolution(
+    recordKind: 'credential' | 'recipient' | 'setting' | 'template',
+    destinationKey: string
+  ): Promise<ConflictResolutionRef | null>;
+  /** Superseded artifact preserved by a correction (credential_artifact_revisions). */
+  getPreservedArtifact(
+    credentialId: string,
+    kind: string,
+    credentialRevision: number
+  ): Promise<ArtifactRow | null>;
+  /** Reserves an identifier that must never be allocated. Idempotent. */
+  reserveIdentifier(credentialId: string, sourceReference: string): Promise<'created' | 'exists'>;
+  isIdentifierReserved(credentialId: string): Promise<boolean>;
 }
 
 export interface MigrationDestination {
@@ -174,6 +208,11 @@ export class MemoryDestination implements MigrationDestination {
   runs = new Map<string, RunRow>();
   records = new Map<string, RunRecord & { runId: string }>();
   objects = new Map<string, { bytes: Buffer; mimeType: string }>();
+  reservations = new Map<string, string>();
+  /** `${recordKind}|${destinationKey}` → resolutions in insertion order. */
+  conflictResolutions = new Map<string, ConflictResolutionRef[]>();
+  /** `${credentialId}|${kind}|${revision}` → preserved artifact. */
+  preservedArtifacts = new Map<string, ArtifactRow>();
   locks = new Set<string>();
   /** Fault injection for storage writes (tests). */
   failNextPut = false;
@@ -188,8 +227,31 @@ export class MemoryDestination implements MigrationDestination {
       credentials: new Map([...this.credentials].map(([k, v]) => [k, clone(v)])),
       artifacts: new Map([...this.artifacts].map(([k, v]) => [k, clone(v)])),
       settings: new Map([...this.settings].map(([k, v]) => [k, clone(v)])),
-      records: new Map([...this.records].map(([k, v]) => [k, clone(v)]))
+      records: new Map([...this.records].map(([k, v]) => [k, clone(v)])),
+      reservations: new Map(this.reservations),
+      conflictResolutions: new Map([...this.conflictResolutions].map(([k, v]) => [k, clone(v)])),
+      preservedArtifacts: new Map([...this.preservedArtifacts].map(([k, v]) => [k, clone(v)]))
     };
+  }
+
+  /**
+   * Test helper: emulates an audited correction or lifecycle change on a
+   * credential (bumps the concurrency token like the database trigger).
+   */
+  touchCredential(id: string, patch: Partial<CredentialRow> = {}) {
+    const existing = this.credentials.get(id);
+    if (!existing) throw new MigrationError('missing', 'credential missing');
+    this.credentials.set(id, {
+      ...existing,
+      ...clone(patch),
+      rowVersion: (existing.rowVersion ?? 1) + 1
+    });
+  }
+
+  /** Test helper: records an audited conflict resolution. */
+  addConflictResolution(recordKind: string, destinationKey: string, ref: ConflictResolutionRef) {
+    const key = `${recordKind}|${destinationKey}`;
+    this.conflictResolutions.set(key, [...(this.conflictResolutions.get(key) ?? []), clone(ref)]);
   }
 
   async transaction<T>(fn: (tx: DestinationTx) => Promise<T>): Promise<T> {
@@ -289,7 +351,7 @@ export class MemoryDestination implements MigrationDestination {
       async insertRecipient(row) {
         if (self.recipients.has(row.id))
           throw new MigrationError('unique_violation', 'recipient exists');
-        self.recipients.set(row.id, clone(row));
+        self.recipients.set(row.id, { ...clone(row), rowVersion: 1 });
       },
       async getCredential(id) {
         return clone(self.credentials.get(id) ?? null);
@@ -318,15 +380,43 @@ export class MemoryDestination implements MigrationDestination {
           (row.deletedAt === null && row.status !== 'identifier_reserved') ||
           (row.deletedAt !== null && row.status === 'identifier_reserved');
         if (!deletedOk) throw new MigrationError('check_violation', 'credentials_deleted_status');
-        self.credentials.set(row.id, clone(row));
+        if (row.neverExpires !== (row.expiration.kind === 'none')) {
+          throw new MigrationError('check_violation', 'credentials_never_expires_consistent');
+        }
+        if (row.expiration.kind === 'date' && row.expiration.expiresOn! < row.issueDate) {
+          throw new MigrationError('check_violation', 'credentials_expiration_date_after_issue');
+        }
+        self.credentials.set(row.id, { ...clone(row), rowVersion: 1, currentRevision: 0 });
       },
       async markCredentialDeleted(id, deletedAt) {
         const existing = self.credentials.get(id);
         if (!existing) throw new MigrationError('missing', 'credential missing');
-        self.credentials.set(id, { ...existing, status: 'identifier_reserved', deletedAt });
+        self.credentials.set(id, {
+          ...existing,
+          status: 'identifier_reserved',
+          deletedAt,
+          rowVersion: (existing.rowVersion ?? 1) + 1
+        });
       },
       async listArtifacts(credentialId) {
         return clone([...self.artifacts.values()].filter((a) => a.credentialId === credentialId));
+      },
+      async getConflictResolution(recordKind, destinationKey) {
+        const list = self.conflictResolutions.get(`${recordKind}|${destinationKey}`) ?? [];
+        return clone(list[list.length - 1] ?? null);
+      },
+      async getPreservedArtifact(credentialId, kind, revision) {
+        return clone(self.preservedArtifacts.get(`${credentialId}|${kind}|${revision}`) ?? null);
+      },
+      async reserveIdentifier(credentialId, sourceReference) {
+        if (self.reservations.has(credentialId)) return 'exists';
+        if (self.credentials.has(credentialId))
+          throw new MigrationError('unique_violation', 'identifier belongs to a credential');
+        self.reservations.set(credentialId, sourceReference);
+        return 'created';
+      },
+      async isIdentifierReserved(credentialId) {
+        return self.reservations.has(credentialId);
       },
       async insertArtifact(row) {
         const key = `${row.credentialId}|${row.kind}`;
@@ -439,6 +529,7 @@ export class MemoryDestination implements MigrationDestination {
       credentials: sorted(this.credentials),
       artifacts: sorted(this.artifacts),
       settings: sorted(this.settings),
+      reservations: sorted(this.reservations),
       objects: sorted(this.objects).map(([k, v]) => [k, sha256Hex(v.bytes)])
     });
   }
